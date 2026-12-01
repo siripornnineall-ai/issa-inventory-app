@@ -62,6 +62,8 @@ function MetricTable({ m, metric, showHave }: { m: PlanMatrix; metric: Metric; s
   return (
     <div className="w-full sm:w-[56rem] sm:shrink-0">
       <p className="mb-1 min-h-10 text-sm font-semibold">
+        {/* ใส่ชื่อรุ่นทุกตาราง เพื่อเลื่อนไปดูตารางที่ 2-3 แล้วยังรู้ว่าเป็นรุ่นไหน */}
+        <span data-testid="metric-model-name" className="mr-1.5 text-base">{m.shape ? `${m.name} ${m.shape}` : m.name}</span>
         {METRIC_TITLE[metric]} <span className="font-normal text-[var(--color-on-surface-variant)]">· {METRIC_HINT[metric]}</span>
       </p>
       <table className="mx-compact w-full table-fixed border-collapse text-sm">
