@@ -2,16 +2,16 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Trash2, PackagePlus } from "lucide-react";
+import { PackagePlus } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireAccess } from "@/components/layout/RequireAccess";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea, FormField } from "@/components/ui/Field";
-import { Table, Thead, Tbody, Tr, Th, Td } from "@/components/ui/Table";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { VariantPicker } from "@/components/stock/VariantPicker";
+import { ProductQtyGrid } from "@/components/stock/ProductQtyGrid";
 import { NameCombobox } from "@/components/ui/NameCombobox";
 import { useStore, useActions } from "@/lib/store";
 import { checkScannedToken } from "@/lib/store/engine";
@@ -38,17 +38,6 @@ interface Line {
   variantId: string;
   qty: number;
   unitCost: number;
-}
-
-// รับมาจากโรงงาน BC: บอกยอดยังไม่เย็บก่อน/หลังรับ (ติดลบ = รับมากกว่าที่บันทึกตัดไว้ บันทึกได้แต่เตือน)
-function WipLineNote({ before, qty }: { before: number; qty: number }) {
-  const after = before - (qty || 0);
-  return (
-    <p className={`text-xs ${after < 0 ? "font-semibold text-[var(--color-danger)]" : "text-[var(--color-on-surface-variant)]"}`}>
-      ยังไม่เย็บ {formatNumber(before)} → {formatNumber(after)}
-      {after < 0 && " (ติดลบ)"}
-    </p>
-  );
 }
 
 function StockInForm({ onAgain }: { onAgain: () => void }) {
@@ -165,10 +154,6 @@ function StockInForm({ onAgain }: { onAgain: () => void }) {
     logScan(`${label} +1`, true);
   }
 
-  function updateLine(key: string, patch: Partial<Line>) {
-    setLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  }
-
   function removeLine(key: string) {
     setLines((prev) => prev.filter((l) => l.key !== key));
     setScannedTokensByVariant((prev) => {
@@ -177,6 +162,46 @@ function StockInForm({ onAgain }: { onAgain: () => void }) {
       return next;
     });
   }
+
+  // ตารางสี × ไซซ์: กรอกจำนวนในช่อง = เพิ่ม/แก้รายการของตัวเลือกนั้น ว่างหรือ 0 = เอารายการนั้นออก ราคาต่อหน่วยตั้งต่อรุ่น
+  function setCellQty(variantId: string, qty: number | undefined) {
+    const variant = state.variants[variantId];
+    if (!variant) return;
+    if (!qty || qty <= 0) {
+      removeLine(variantId);
+      return;
+    }
+    setLines((prev) => {
+      if (prev.some((l) => l.variantId === variantId)) return prev.map((l) => (l.variantId === variantId ? { ...l, qty } : l));
+      const sameProduct = prev.find((l) => state.variants[l.variantId]?.productId === variant.productId);
+      return [...prev, { key: variantId, variantId, qty, unitCost: sameProduct ? sameProduct.unitCost : variant.purchasePrice }];
+    });
+  }
+
+  function setProductCost(productId: string, cost: number) {
+    setLines((prev) => prev.map((l) => (state.variants[l.variantId]?.productId === productId ? { ...l, unitCost: cost } : l)));
+  }
+
+  function removeProduct(productId: string) {
+    const ids = lines.filter((l) => state.variants[l.variantId]?.productId === productId).map((l) => l.key);
+    for (const id of ids) removeLine(id);
+  }
+
+  // รุ่นที่มีรายการ เรียงตามที่เพิ่มก่อน
+  const productGroups = useMemo(() => {
+    const order: string[] = [];
+    const byProduct = new Map<string, Line[]>();
+    for (const l of lines) {
+      const pid = state.variants[l.variantId]?.productId;
+      if (!pid) continue;
+      if (!byProduct.has(pid)) {
+        byProduct.set(pid, []);
+        order.push(pid);
+      }
+      byProduct.get(pid)!.push(l);
+    }
+    return order.map((pid) => ({ productId: pid, lines: byProduct.get(pid)! }));
+  }, [lines, state.variants]);
 
   const totalQty = lines.reduce((s, l) => s + (l.qty || 0), 0);
   const totalCost = lines.reduce((s, l) => s + (l.qty || 0) * (l.unitCost || 0), 0);
@@ -371,108 +396,19 @@ function StockInForm({ onAgain }: { onAgain: () => void }) {
             <EmptyState icon={<PackagePlus className="h-10 w-10" />} title="ยังไม่มีรายการสินค้า" description="ค้นหาและเลือกสินค้าด้านบนเพื่อเพิ่มลงในรายการรับเข้า" />
           ) : (
             <>
-              {/* การ์ดสำหรับจอมือถือ */}
-              <div className="flex flex-col gap-2 sm:hidden">
-                {lines.map((l) => {
-                  const variant = state.variants[l.variantId];
-                  const product = variant ? state.products[variant.productId] : undefined;
-                  return (
-                    <div key={l.key} className="rounded-lg border border-[var(--color-border)] p-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium leading-tight">{product?.sellingName}</p>
-                          <p className="truncate text-xs text-[var(--color-on-surface-variant)]">
-                            {variant?.color} / {variant?.size} · {variant?.sku}
-                          </p>
-                          {fromWip && <WipLineNote before={wipBal.get(l.variantId) ?? 0} qty={l.qty} />}
-                        </div>
-                        <button onClick={() => removeLine(l.key)} className="shrink-0 text-[var(--color-danger)]" aria-label="ลบรายการ">
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <div className="mt-1.5 flex items-end gap-1.5">
-                        <div className="flex-1">
-                          <label className="mb-0.5 block text-[10px] text-[var(--color-on-surface-variant)]">จำนวน</label>
-                          <Input
-                            type="number"
-                            min={1}
-                            value={l.qty}
-                            onChange={(e) => updateLine(l.key, { qty: Number(e.target.value) })}
-                            className="h-8 px-2 py-1 text-sm"
-                          />
-                        </div>
-                        <div className="flex-1">
-                          <label className="mb-0.5 block text-[10px] text-[var(--color-on-surface-variant)]">ราคาต่อหน่วย</label>
-                          <Input
-                            type="number"
-                            min={0}
-                            value={l.unitCost}
-                            onChange={(e) => updateLine(l.key, { unitCost: Number(e.target.value) })}
-                            className="h-8 px-2 py-1 text-sm"
-                          />
-                        </div>
-                        <p className="h-8 shrink-0 pl-1 pt-1.5 text-sm font-semibold">{formatTHB(l.qty * l.unitCost)}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* ตารางสำหรับจอกว้าง */}
-              <div className="hidden sm:block">
-                <Table>
-                  <Thead>
-                    <Tr>
-                      <Th>สินค้า</Th>
-                      <Th>จำนวน</Th>
-                      <Th>ราคาต่อหน่วย</Th>
-                      <Th>รวม</Th>
-                      <Th></Th>
-                    </Tr>
-                  </Thead>
-                  <Tbody>
-                    {lines.map((l) => {
-                      const variant = state.variants[l.variantId];
-                      const product = variant ? state.products[variant.productId] : undefined;
-                      return (
-                        <Tr key={l.key}>
-                          <Td>
-                            <p className="font-medium">{product?.sellingName}</p>
-                            <p className="text-xs text-[var(--color-on-surface-variant)]">
-                              {variant?.color} / {variant?.size} · {variant?.sku}
-                            </p>
-                            {fromWip && <WipLineNote before={wipBal.get(l.variantId) ?? 0} qty={l.qty} />}
-                          </Td>
-                          <Td>
-                            <Input
-                              type="number"
-                              min={1}
-                              value={l.qty}
-                              onChange={(e) => updateLine(l.key, { qty: Number(e.target.value) })}
-                              className="w-24"
-                            />
-                          </Td>
-                          <Td>
-                            <Input
-                              type="number"
-                              min={0}
-                              value={l.unitCost}
-                              onChange={(e) => updateLine(l.key, { unitCost: Number(e.target.value) })}
-                              className="w-28"
-                            />
-                          </Td>
-                          <Td>{formatTHB(l.qty * l.unitCost)}</Td>
-                          <Td>
-                            <button onClick={() => removeLine(l.key)} className="text-[var(--color-danger)]" aria-label="ลบรายการ">
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </Td>
-                        </Tr>
-                      );
-                    })}
-                  </Tbody>
-                </Table>
-              </div>
+              <p className="text-xs text-[var(--color-on-surface-variant)]">กรอกจำนวนในช่อง สี × ไซซ์ ได้เลย ช่องว่าง = ไม่รับสี/ไซซ์นั้น (กด Enter ไปช่องถัดไป) ราคาต่อหน่วยตั้งต่อรุ่น</p>
+              {productGroups.map((g) => (
+                <ProductQtyGrid
+                  key={g.productId}
+                  productId={g.productId}
+                  lines={g.lines}
+                  onQty={setCellQty}
+                  onCost={(cost) => setProductCost(g.productId, cost)}
+                  onRemoveProduct={() => removeProduct(g.productId)}
+                  onRemoveLine={removeLine}
+                  wipBefore={fromWip ? (id) => wipBal.get(id) ?? 0 : undefined}
+                />
+              ))}
             </>
           )}
           {lines.length > 0 && (
