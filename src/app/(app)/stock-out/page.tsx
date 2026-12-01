@@ -1,7 +1,7 @@
 "use client";
 
 import { logTokenScan, markScansSaved } from "@/lib/supabase/scanLog";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2, PackageMinus } from "lucide-react";
 import { Header } from "@/components/layout/Header";
@@ -15,6 +15,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { VariantPicker } from "@/components/stock/VariantPicker";
 import { useStore, useActions } from "@/lib/store";
 import { checkScannedToken } from "@/lib/store/engine";
+import { refreshAppData } from "@/lib/store/refresh";
 import { useCurrentUser } from "@/lib/auth/session";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { todayInputValue, dateInputToISO } from "@/lib/utils/date";
@@ -57,7 +58,8 @@ function StockOutForm({ onAgain }: { onAgain: () => void }) {
   const [lines, setLines] = useState<Line[]>([]);
   // ล็อกปุ่มบันทึกทันทีที่กด (กันมือถือค้างแล้วบันทึกซ้ำ) และขึ้นหน้ายืนยันเมื่อสำเร็จ
   const guard = useSaveGuard();
-  const saving = guard.locked;
+  const [checking, setChecking] = useState(false); // กำลังดึงยอดล่าสุดจากฐานข้อมูลก่อนบันทึก
+  const saving = guard.locked || checking;
   const [saved, setSaved] = useState<SavedInfo | null>(null);
   const [scannedTokensByVariant, setScannedTokensByVariant] = useState<Record<string, string[]>>({});
   const [scanLog, setScanLog] = useState<{ id: string; time: string; label: string; ok: boolean }[]>([]);
@@ -69,6 +71,17 @@ function StockOutForm({ onAgain }: { onAgain: () => void }) {
 
   const dirty = !saved && (lines.length > 0 || note.trim().length > 0);
   useUnsavedChangesGuard(dirty);
+
+  // ยอดคงเหลือในเครื่องอาจเก่า (ของเพิ่งรับเข้าจากอีกเครื่อง/อีกคน เครื่องนี้ยังไม่เห็น) เห็นว่าไม่พอเมื่อไหร่ ดึงยอดล่าสุดจากฐานข้อมูลมาให้เอง
+  // ไม่เกินครั้งละ 8 วินาที ไม่กระทบรายการที่สแกนค้างไว้ในหน้านี้
+  const shortNow = lines.some((l) => l.qty > (warehouseId ? state.variantStock[`${l.variantId}::${warehouseId}`]?.qtyOnHand ?? 0 : 0));
+  const lastAutoRefresh = useRef(0);
+  useEffect(() => {
+    if (!shortNow || !warehouseId) return;
+    if (Date.now() - lastAutoRefresh.current < 8000) return;
+    lastAutoRefresh.current = Date.now();
+    void refreshAppData();
+  }, [shortNow, warehouseId, lines]);
 
   // เก็บร่างไว้ในเครื่อง: ปิดแอป/สลับแอปแล้วกลับมา รายการที่สแกนค้างไว้ไม่หาย (ถามก่อนว่าจะทำต่อไหม)
   const draftValue = useMemo(
@@ -158,7 +171,7 @@ function StockOutForm({ onAgain }: { onAgain: () => void }) {
   const totalQty = lines.reduce((s, l) => s + (l.qty || 0), 0);
   const totalAmount = lines.reduce((s, l) => s + (l.qty || 0) * (l.unitPrice || 0), 0);
 
-  function handleSubmit() {
+  async function handleSubmit() {
     if (!warehouseId) {
       toastError("กรุณาเลือกคลังที่เบิกออก");
       return;
@@ -168,8 +181,19 @@ function StockOutForm({ onAgain }: { onAgain: () => void }) {
       return;
     }
     if (!user) return;
+    // ถ้าเครื่องนี้เห็นว่าของไม่พอ ดึงยอดล่าสุดก่อน (ของอาจเพิ่งรับเข้าจากเครื่องอื่น) แล้วค่อยให้ระบบตัดสินตามยอดจริง
+    const looksShort = lines.some((l) => l.qty > (state.variantStock[`${l.variantId}::${warehouseId}`]?.qtyOnHand ?? 0));
+    if (looksShort) {
+      setChecking(true);
+      try {
+        await refreshAppData();
+      } finally {
+        setChecking(false);
+      }
+    }
+    const fresh = useStore.getState();
     const similar = findRecentSimilarDoc(
-      Object.values(state.stockOutDocs)
+      Object.values(fresh.stockOutDocs)
         .filter((d) => d.itemType === "product" && d.actorId === user.id && d.warehouseId === warehouseId && d.reasonType === reasonType)
         .map((d) => ({ no: d.docNo, createdAt: d.createdAt, lines: d.lines })),
       lines.map((l) => ({ itemId: l.variantId, qty: l.qty }))
