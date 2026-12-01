@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { produce } from "immer";
 import ProductionPlanPage from "./page";
@@ -37,6 +37,7 @@ function seed(role: "admin" | "warehouse" | "sales" = "admin") {
 }
 
 describe("หน้าวางแผนผลิต", () => {
+  afterEach(() => vi.useRealTimers());
   beforeEach(() => {
     cleanup();
     seed();
@@ -76,6 +77,9 @@ describe("หน้าวางแผนผลิต", () => {
   });
 
   it("เลือกเดือนยอดขายอ้างอิงได้ ติ๊กหลายเดือน = เฉลี่ย", async () => {
+    // ปักวันที่ไว้ที่ พ.ย. 2026: เดือนที่จบแล้วในระบบเพิ่มเป็นตัวเลือกตามเวลาจริง ถ้าไม่ปักเทสต์จะเพี้ยนทุกต้นเดือน
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00"));
     render(<ProductionPlanPage />);
     const group = await screen.findByRole("group", { name: "เลือกเดือนยอดขายอ้างอิง" });
     const chips = Array.from(group.querySelectorAll("button[aria-pressed]")) as HTMLButtonElement[];
@@ -87,6 +91,7 @@ describe("หน้าวางแผนผลิต", () => {
     expect(usable.filter((c) => c.getAttribute("aria-pressed") === "true")).toHaveLength(1);
     fireEvent.click(usable.find((c) => c.getAttribute("aria-pressed") === "false")!);
     await waitFor(() => expect(screen.getByText(/เฉลี่ย 2 เดือน/)).toBeTruthy());
+    vi.useRealTimers();
   });
 
   it("ทุกคนที่ดูสินค้าได้ (พนักงานคลัง/ฝ่ายขาย) เห็นแผนผลิต แต่ไม่เห็นช่องนำเข้าไฟล์ยอดขาย", async () => {
