@@ -27,6 +27,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/sos", label: "สาขาหน้าร้าน SOS", icon: "Store" },
       { href: "/products/new", label: "เพิ่มสินค้าใหม่", icon: "PackagePlus", perm: "product.write" },
       { href: "/products/labels", label: "พิมพ์บาร์โค้ด", icon: "Barcode", perm: "product.write" },
+      { href: "/products/notice-sticker", label: "สติ๊กเกอร์แจ้งลูกค้า", icon: "Video", perm: "product.write" },
       { href: "/stock-in", label: "รับสินค้าเข้า", icon: "LogIn", perm: "stock.in" },
       { href: "/stock-return", label: "สต็อกคืนสินค้า", icon: "Undo2", perm: "stock.in" },
       { href: "/stock-out", label: "เบิกสินค้าออก", icon: "LogOut", perm: "stock.out" },

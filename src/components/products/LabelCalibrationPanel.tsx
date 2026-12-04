@@ -45,10 +45,13 @@ export function LabelCalibrationPanel({
   calibration,
   onChange,
   onReset,
+  hideCodeType = false,
 }: {
   calibration: LabelCalibration;
   onChange: (next: Partial<LabelCalibration>) => void;
   onReset: () => void;
+  // หน้าที่ไม่พิมพ์รหัส (เช่น สติ๊กเกอร์แจ้งลูกค้า) ซ่อนตัวเลือกรหัสบนป้าย
+  hideCodeType?: boolean;
 }) {
   const isRoll = calibration.paper === "roll";
   const barcode = isBarcode(calibration);
@@ -80,6 +83,7 @@ export function LabelCalibrationPanel({
 
   return (
     <div className="mb-6 flex flex-col gap-3 print:hidden">
+      {!hideCodeType && (
       <div>
         <p className="mb-2 text-sm font-medium text-[var(--color-on-surface)]">รหัสบนป้าย</p>
         <ChoiceGroup label="รหัสบนป้าย" choices={codes} value={calibration.codeType ?? "barcode"} onPick={(codeType) => onChange({ codeType })} />
@@ -89,6 +93,7 @@ export function LabelCalibrationPanel({
           </p>
         )}
       </div>
+      )}
 
       <div>
         <p className="mb-2 text-sm font-medium text-[var(--color-on-surface)]">กระดาษที่ใช้พิมพ์</p>
