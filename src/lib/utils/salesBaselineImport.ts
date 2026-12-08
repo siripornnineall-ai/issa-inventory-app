@@ -114,6 +114,7 @@ const normColor = (s: string) => {
 };
 
 export interface BaselineRow {
+  variantId?: string; // ตัวเลือกสินค้าที่จับคู่ได้ (ใช้กับนำเข้ายอดสั่งผลิตแล้ว)
   productId: string;
   productName: string;
   color: string; // ชื่อสีตามระบบ
@@ -152,7 +153,7 @@ export function matchBaseline(state: AppState, blocks: BaselineBlock[]): Baselin
       }
       out.totalMatched += r.qty;
       const monthly = Math.round((r.qty / b.months) * 100) / 100;
-      out.rows.push({ productId: product.id, productName: product.sellingName, color: v.color, size: v.size, qty: monthly });
+      out.rows.push({ variantId: v.id, productId: product.id, productName: product.sellingName, color: v.color, size: v.size, qty: monthly });
     }
   }
   return out;

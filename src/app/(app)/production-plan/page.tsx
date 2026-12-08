@@ -10,6 +10,7 @@ import { RequireAccess } from "@/components/layout/RequireAccess";
 import { Card } from "@/components/ui/Card";
 import { MaterialSideTable } from "@/components/production/MaterialSideTable";
 import { IncomingTable } from "@/components/production/IncomingTable";
+import { IncomingImport } from "@/components/production/IncomingImport";
 import { useMaterialSettings, type MaterialSettings } from "@/components/production/useMaterialSettings";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Field";
@@ -493,6 +494,7 @@ function PlanContent() {
         </span>
       </div>
 
+      {canEditIncoming && <IncomingImport incoming={incoming} onApply={handleSaveIncoming} />}
       {canImport && <ImportCard onSaved={() => void reload()} />}
 
       {error && (
