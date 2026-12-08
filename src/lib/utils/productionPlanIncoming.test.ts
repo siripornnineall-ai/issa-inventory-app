@@ -52,7 +52,7 @@ describe("productionPlan: สั่งผลิตแล้วยังไม่
     const base = [{ productId: product, color: "ดำ", size: "M", qty: 100 }];
     const without = planSheetRows(state, productionPlan(state, base));
     const withInc = planSheetRows(state, productionPlan(state, base, { incoming: new Map([[variant, 50]]) }));
-    expect(without[1].filter((x) => x === "สั่งผลิตแล้ว ยังไม่เข้า")).toHaveLength(0);
-    expect(withInc[1].filter((x) => x === "สั่งผลิตแล้ว ยังไม่เข้า")).toHaveLength(1);
+    expect(without[1].filter((x) => String(x).endsWith("· สั่งผลิตแล้ว ยังไม่เข้า"))).toHaveLength(0);
+    expect(withInc[1].filter((x) => String(x).endsWith("· สั่งผลิตแล้ว ยังไม่เข้า"))).toHaveLength(1);
   });
 });

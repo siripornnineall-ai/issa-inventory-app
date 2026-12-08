@@ -21,7 +21,7 @@ describe("planSheetRows (Excel เป็นตารางสี x ไซซ์)
     } as unknown as PlanMatrix;
     const rows = planSheetRows(emptyState() as never, [m]);
     expect(rows[0][0]).toBe("Billie Wide");
-    expect(rows[1][0]).toBe("ยอดขาย");
+    expect(rows[1][0]).toBe("Billie Wide · ยอดขาย");
     expect(rows[2].slice(0, 4)).toEqual(["สี", "S", "M", "รวม"]);
     // แถวดำ: ยอดขาย 62,228 รวม 290 | คลัง 62,71 รวม 133
     expect(rows[3].slice(0, 4)).toEqual(["ดำ", 62, 228, 290]);

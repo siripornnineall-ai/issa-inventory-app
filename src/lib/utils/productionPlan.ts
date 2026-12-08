@@ -173,7 +173,8 @@ export function planSheet(state: AppState, matrices: PlanMatrix[]): { rows: (str
     const width = m.sizes.length + 2; // สี + ไซซ์ + รวม
     const start = (bi: number) => bi * (width + 1);
     const colorCols = (r: number) => blocks.forEach((_b, bi) => fill(r, start(bi), { bold: true }));
-    rows.push([m.shape ? `${m.name} ${m.shape}` : m.name, brand]);
+    const modelName = m.shape ? `${m.name} ${m.shape}` : m.name;
+    rows.push([modelName, brand]);
     fill(rows.length - 1, 0, { bold: true, bg: XL.title });
     fill(rows.length - 1, 1, { bg: XL.title });
     const head: (string | number)[] = [];
@@ -183,7 +184,7 @@ export function planSheet(state: AppState, matrices: PlanMatrix[]): { rows: (str
         head.push("");
         sub.push("");
       }
-      head.push(b.title, ...Array(width - 1).fill(""));
+      head.push(`${modelName} · ${b.title}`, ...Array(width - 1).fill(""));
       sub.push("สี", ...m.sizes, "รวม");
     });
     rows.push(head, sub);
