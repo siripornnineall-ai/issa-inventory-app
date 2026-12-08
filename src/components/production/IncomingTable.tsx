@@ -35,6 +35,19 @@ export function IncomingTable({ m, canEdit, onSave }: { m: PlanMatrix; canEdit: 
     inputs[inputs.indexOf(e.currentTarget) + 1]?.focus();
   }
 
+  // ล้างทั้งรุ่น: ลบยอดที่บันทึกไว้ของทุกช่องในรุ่นนี้ (ใช้เมื่อกรอก/นำเข้าผิด)
+  const savedVariantIds = m.colors.flatMap((c) => Object.values(c.cells).filter((x) => x.incoming > 0).map((x) => x.variantId));
+  async function clearModel() {
+    if (!window.confirm(`ล้างยอด "สั่งผลิตแล้ว ยังไม่เข้า" ของ ${m.name} ทั้งรุ่น (${savedVariantIds.length} ช่อง) ใช่ไหม`)) return;
+    setBusy(true);
+    try {
+      await onSave(savedVariantIds.map((variantId) => ({ variantId, qty: 0 })));
+      setDraft({});
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function save() {
     setBusy(true);
     try {
@@ -56,6 +69,11 @@ export function IncomingTable({ m, canEdit, onSave }: { m: PlanMatrix; canEdit: 
             <Button type="button" onClick={() => void save()} disabled={busy || edits.length === 0} className="h-8 px-3 text-xs">
               {busy ? "กำลังบันทึก..." : edits.length > 0 ? `บันทึก (${edits.length} ช่อง)` : "บันทึก"}
             </Button>
+            {savedVariantIds.length > 0 && !busy && (
+              <button type="button" onClick={() => void clearModel()} className="text-xs text-red-700 underline">
+                ล้างทั้งรุ่น
+              </button>
+            )}
             {edits.length > 0 && !busy && (
               <button type="button" onClick={() => setDraft({})} className="text-xs text-[var(--color-on-surface-variant)] underline">
                 ยกเลิกที่แก้

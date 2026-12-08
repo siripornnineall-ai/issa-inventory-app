@@ -67,6 +67,21 @@ export function IncomingImport({ incoming, onApply }: { incoming: Map<string, nu
     }
   }
 
+  async function clearAll() {
+    const ids = [...incoming].filter(([, q]) => q > 0).map(([variantId]) => variantId);
+    if (ids.length === 0) return;
+    if (!window.confirm(`ล้างยอด "สั่งผลิตแล้ว ยังไม่เข้า" ทุกรุ่นทั้งหมด (${ids.length} ช่อง) ใช่ไหม ย้อนกลับไม่ได้`)) return;
+    setBusy(true);
+    try {
+      await onApply(ids.map((variantId) => ({ variantId, qty: 0 })));
+      setMatch(null);
+    } catch {
+      /* หน้าหลักแจ้ง error แล้ว */
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const pending = match ? buildEdits(match) : [];
   const totalQty = match ? match.cells.reduce((s, c) => s + c.qty, 0) : 0;
   return (
@@ -80,6 +95,12 @@ export function IncomingImport({ incoming, onApply }: { incoming: Map<string, nu
             ไฟล์แบบบล็อกต่อรุ่น (ชื่อรุ่นเป็นหัว สี × ไซซ์ จบที่แถว “รวมจำนวนต่อไซส์”) หรือรายการแถวละหนึ่งช่องที่มีคอลัมน์ <b>รุ่น / สี / ไซซ์ / จำนวน</b> ตัวเลขคือจำนวนชิ้นตรง ๆ ยอดในไฟล์จะ<b>ทับ</b>ยอดเดิมของช่องนั้น ตรวจสรุปก่อนกดยืนยัน
           </p>
           <input type="file" accept=".csv,text/csv,.xlsx,.xls" aria-label="ไฟล์สั่งผลิตแล้ว" onChange={(e) => void pick(e.target.files?.[0])} />
+          <div>
+            <Button type="button" onClick={() => void clearAll()} disabled={busy || ![...incoming.values()].some((q) => q > 0)} className="bg-red-700 text-white">
+              ล้างยอดสั่งผลิตแล้วทั้งหมด (รีเซ็ต)
+            </Button>
+            <span className="ml-2 text-xs text-[var(--color-on-surface-variant)]">ใช้เมื่อนำเข้าไฟล์ผิด ลบทุกช่องของทุกรุ่น แล้วกรอก/นำเข้าใหม่</span>
+          </div>
           {match && (
             <div className="flex flex-col gap-2 rounded-xl border border-[var(--color-border)] p-3">
               <p>
