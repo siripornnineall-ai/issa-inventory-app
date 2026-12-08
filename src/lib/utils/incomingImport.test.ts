@@ -42,3 +42,13 @@ describe("นำเข้าสั่งผลิตแล้ว ยังไม
     expect(parseIncomingSheets(["a,b\n1,2"])).toEqual([]);
   });
 });
+
+describe("หัวบล็อกมีทรงในวงเล็บ", () => {
+  it("Wendy Mid (กระบอกกลาง) จับคู่กับ Wendy Mid ได้", () => {
+    const { state, wendyBlkM } = seed();
+    const blocks = parseIncomingSheets(["Wendy Mid (กระบอกกลาง),S,M,รวมจำนวนต่อสี\nดำ,1,9,10\nรวมจำนวนต่อไซส์,1,9,10"]);
+    const m = matchIncoming(state, blocks);
+    expect(m.unmatchedModels).toEqual([]);
+    expect(m.cells.find((c) => c.variantId === wendyBlkM)?.qty).toBe(9);
+  });
+});

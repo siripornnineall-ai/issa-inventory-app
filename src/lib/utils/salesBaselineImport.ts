@@ -99,6 +99,7 @@ export function parseBaselineCsv(text: string): BaselineBlock[] {
 const MODEL_ALIAS: Record<string, string> = {
   bslim: "billieslim",
   "bwide/barbie": "billiewide",
+  bwide: "billiewide",
   "wendy/vicky": "wendymid",
 };
 // สีที่เขียนต่างจากในระบบ
@@ -134,8 +135,12 @@ export function matchBaseline(state: AppState, blocks: BaselineBlock[]): Baselin
   const products = Object.values(state.products);
   const out: BaselineMatch = { rows: [], unmatchedModels: [], unmatchedCells: [], totalFile: 0, totalMatched: 0 };
   for (const b of blocks) {
-    const key = MODEL_ALIAS[norm(b.label)] ?? norm(b.label);
-    const product = products.find((p) => norm(p.sellingName) === key);
+    // หัวบล็อกอาจต่อท้ายทรงในวงเล็บ เช่น "Wendy Mid (กระบอกกลาง)" ตัดวงเล็บออกก่อนเทียบชื่อ แล้วใช้ทรงช่วยเลือกเมื่อมีหลายสินค้าชื่อเดียวกัน
+    const shapeHint = norm(b.label.match(/[(（]([^)）]*)[)）]/)?.[1] ?? "").replace(/^ทรง/, "");
+    const cleanLabel = b.label.replace(/[(（][^)）]*[)）]/g, "");
+    const key = MODEL_ALIAS[norm(cleanLabel)] ?? norm(cleanLabel);
+    const sameName = products.filter((p) => norm(p.sellingName) === key);
+    const product = (shapeHint && sameName.find((p) => norm(p.shape ?? "").replace(/^ทรง/, "") === shapeHint)) || sameName[0];
     const total = b.rows.reduce((s, r) => s + r.qty, 0);
     out.totalFile += total;
     if (!product) {
