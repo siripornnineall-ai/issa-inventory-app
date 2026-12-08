@@ -25,7 +25,8 @@ export interface PlanCell {
   demand: number; // ยอดขายตามจำนวนเดือนที่เลือกดู
   stock: number; // คลัง
   wip: number; // ตัดแล้วรอเย็บที่ BC
-  have: number; // คลัง + รอเย็บ
+  incoming: number; // สั่งผลิตแล้วยังไม่เข้า (กรอกเอง) เก็บยอดที่กรอกไว้เสมอ แต่นับเข้า have เฉพาะเมื่อเปิดตัวเลือกนับรวม
+  have: number; // คลัง + รอเย็บ + สั่งผลิตแล้วยังไม่เข้า (ถ้านับรวม)
   diff: number; // ส่วนต่าง = รวมที่มี - ยอดขาย (ติดลบ = ขาด)
   need: number; // ควรผลิตเพิ่ม (ชิ้น, ปัดขึ้น) = ส่วนที่ขาด (+ เผื่อสำรองถ้ามี)
   coverDays: number | null; // อยู่ได้อีกกี่วัน (null = ไม่มียอดขาย)
@@ -42,11 +43,12 @@ export interface PlanMatrix {
   sizeNeed: Record<string, number>;
   sizeDemand: Record<string, number>;
   sizeDiff: Record<string, number>;
-  totals: { demand: number; stock: number; wip: number; have: number; diff: number; need: number; urgent: number };
+  totals: { demand: number; stock: number; wip: number; incoming: number; have: number; diff: number; need: number; urgent: number };
 }
 
-export function planCell(demand: number, stock: number, wip: number, buffer: number, months = 1): Omit<PlanCell, "variantId"> {
-  const have = stock + wip;
+// incoming = ของสั่งผลิตแล้วยังไม่เข้าที่ "นับรวม" (ส่ง 0 ถ้าไม่นับ) ใช้หักจากที่ต้องผลิตเหมือนคลัง/รอเย็บ
+export function planCell(demand: number, stock: number, wip: number, buffer: number, months = 1, incoming = 0): Omit<PlanCell, "variantId"> {
+  const have = stock + wip + incoming;
   const need = Math.max(0, Math.ceil(Math.round((demand * (1 + buffer) - have) * 1e6) / 1e6)); // ปัดเศษทศนิยมลอยก่อน (100 x 1.1 ได้ 110.00000000000001)
   const diff = Math.round((have - demand) * 100) / 100;
   const coverDays = demand > 0 ? (have / (demand / months)) * PLAN_RULES.daysPerMonth : null;
@@ -55,14 +57,16 @@ export function planCell(demand: number, stock: number, wip: number, buffer: num
     if (have <= 0) level = "out";
     else if (diff < 0) level = "low"; // ของที่มีไม่พอขายตามจำนวนเดือนที่เลือก
   }
-  return { demand, stock, wip, have, diff, need, coverDays, level };
+  return { demand, stock, wip, incoming, have, diff, need, coverDays, level };
 }
 
-export function productionPlan(state: AppState, baseline: BaselineInput[], opts: { buffer?: number; months?: number; brandId?: string; search?: string; includeWip?: boolean } = {}): PlanMatrix[] {
+export function productionPlan(state: AppState, baseline: BaselineInput[], opts: { buffer?: number; months?: number; brandId?: string; search?: string; includeWip?: boolean; incoming?: Map<string, number>; includeIncoming?: boolean } = {}): PlanMatrix[] {
   const buffer = opts.buffer ?? 0;
   const months = opts.months ?? 1;
   const includeWip = opts.includeWip ?? true; // false = ไม่นับของที่ตัดแล้วรอเย็บที่ BC (ของที่มี = คลังอย่างเดียว)
   const q = (opts.search ?? "").trim().toLowerCase();
+  const includeIncoming = opts.includeIncoming ?? true; // false = ไม่นับของที่สั่งผลิตแล้วยังไม่เข้า (ยังโชว์ยอดที่กรอกไว้)
+  const incomingByVariant = opts.incoming ?? new Map<string, number>();
   const wip = wipBalances(state);
   const demandByKey = new Map<string, number>();
   const productIds = new Set<string>();
@@ -82,7 +86,7 @@ export function productionPlan(state: AppState, baseline: BaselineInput[], opts:
     const sizeNeed: Record<string, number> = {};
     const sizeDemand: Record<string, number> = {};
     const sizeDiff: Record<string, number> = {};
-    const totals = { demand: 0, stock: 0, wip: 0, have: 0, diff: 0, need: 0, urgent: 0 };
+    const totals = { demand: 0, stock: 0, wip: 0, incoming: 0, have: 0, diff: 0, need: 0, urgent: 0 };
     const cutoff = colorRank(PLAN_LAST_COLOR, p);
     const colorHasDemand = new Set<string>();
     for (const v of variants) if ((demandByKey.get(`${productId}|${v.color}|${v.size}`) ?? 0) > 0) colorHasDemand.add(v.color);
@@ -95,9 +99,10 @@ export function productionPlan(state: AppState, baseline: BaselineInput[], opts:
       const demand = Math.round((demandByKey.get(`${productId}|${v.color}|${v.size}`) ?? 0) * months * 100) / 100;
       const stock = variantStockAcrossWarehouses(state, v.id).onHand;
       const w = includeWip ? Math.max(0, wip.get(v.id) ?? 0) : 0;
-      // ช่องที่ไม่มียอดขายอ้างอิงและไม่มีของเลย ไม่ต้องโชว์
-      if (demand === 0 && stock === 0 && w === 0) continue;
-      const c = planCell(demand, stock, w, buffer, months);
+      const inc = Math.max(0, incomingByVariant.get(v.id) ?? 0);
+      // ช่องที่ไม่มียอดขายอ้างอิงและไม่มีของเลย (รวมของที่สั่งผลิตไว้) ไม่ต้องโชว์
+      if (demand === 0 && stock === 0 && w === 0 && inc === 0) continue;
+      const c = { ...planCell(demand, stock, w, buffer, months, includeIncoming ? inc : 0), incoming: inc };
       const row = byColor.get(v.color) ?? { color: v.color, cells: {}, need: 0, demand: 0, diff: 0 };
       row.cells[v.size] = { variantId: v.id, ...c };
       row.need += c.need;
@@ -110,6 +115,7 @@ export function productionPlan(state: AppState, baseline: BaselineInput[], opts:
       totals.demand += demand;
       totals.stock += stock;
       totals.wip += w;
+      totals.incoming += inc;
       totals.have += c.have;
       totals.diff += c.diff;
       totals.need += c.need;
@@ -149,6 +155,8 @@ export function planSheet(state: AppState, matrices: PlanMatrix[]): { rows: (str
     { title: "ยอดขาย", pick: (c) => c.demand },
     { title: "สต็อกคลัง", pick: (c) => c.stock, tint: (c) => (c.level === "out" ? { bg: XL.out } : c.level === "low" ? { bg: XL.low } : undefined) },
     { title: "รอเย็บที่ BC", pick: (c) => c.wip, tint: (_c, v) => (v > 0 ? { bg: XL.wip } : undefined) },
+    // ตารางสั่งผลิตแล้วยังไม่เข้า ใส่เฉพาะเมื่อมีคนกรอกไว้ (ไฟล์ของคนที่ไม่ใช้ช่องนี้ยังหน้าตาเหมือนเดิม)
+    ...(matrices.some((m) => m.totals.incoming > 0) ? [{ title: "สั่งผลิตแล้ว ยังไม่เข้า", pick: (c: PlanCell) => c.incoming, tint: (_c: PlanCell, v: number) => (v > 0 ? { bg: XL.wip } : undefined) }] : []),
     {
       title: "ควรผลิตเพิ่ม (ติดลบ = ขาด / เทา = ที่มี)",
       pick: (c) => (c.need > 0 ? -c.need : c.have),

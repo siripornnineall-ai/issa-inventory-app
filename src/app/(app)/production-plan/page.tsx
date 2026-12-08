@@ -2,13 +2,14 @@
 
 import { compactCellNumber, useIsMobile } from "@/lib/utils/useIsMobile";
 import { ExcelPickButton } from "@/components/ui/ExcelPickButton";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Search, Upload } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { RequireAccess } from "@/components/layout/RequireAccess";
 import { Card } from "@/components/ui/Card";
 import { MaterialSideTable } from "@/components/production/MaterialSideTable";
+import { IncomingTable } from "@/components/production/IncomingTable";
 import { useMaterialSettings, type MaterialSettings } from "@/components/production/useMaterialSettings";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Field";
@@ -17,6 +18,7 @@ import { useStore } from "@/lib/store";
 import { useCan, useCurrentUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/client";
 import { loadBaseline, saveBaseline } from "@/lib/supabase/salesBaseline";
+import { loadIncoming, saveIncoming, type IncomingEdit } from "@/lib/supabase/productionIncoming";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { REAL_DATA_START, monthRange, netSalesByVariant } from "@/lib/utils/salesMatrix";
 import { brandBarStyle } from "@/lib/utils/brandColor";
@@ -42,7 +44,7 @@ const METRIC_TITLE: Record<Metric, string> = {
 const METRIC_HINT: Record<Metric, string> = {
   demand: "ยอดขายต่อเดือน × จำนวนเดือนที่เลือก · % = สัดส่วนของแต่ละสีในยอดขายรุ่นนี้",
   stock: "คลัง · ถ้ามีชิ้นรอเย็บที่ BC ขึ้นบรรทัดเล็ก +N รอเย็บ แยกไว้",
-  need: "แดงติดลบ = ขาด (ต้องผลิตเท่าที่ติดลบ) · เทา = มีของพอ (จำนวนคลัง + รอเย็บ)",
+  need: "แดงติดลบ = ขาด (ต้องผลิตเท่าที่ติดลบ) · เทา = มีของพอ (จำนวนคลัง + รอเย็บ + สั่งผลิตแล้ว)",
 };
 const METRICS: Metric[] = ["demand", "stock", "need"];
 
@@ -91,7 +93,7 @@ function MetricTable({ m, metric, showHave }: { m: PlanMatrix; metric: Metric; s
                 return (
                   <td
                     key={s}
-                    title={`ยอดขาย ${fmt1(cell.demand)} · คลัง ${cell.stock} · รอเย็บ ${cell.wip} · ควรผลิต ${cell.need}`}
+                    title={`ยอดขาย ${fmt1(cell.demand)} · คลัง ${cell.stock} · รอเย็บ ${cell.wip} · สั่งผลิตแล้ว ${cell.incoming} · ควรผลิต ${cell.need}`}
                     className={`px-1 py-2 text-center ${shortage ? (cell.level === "out" ? "bg-[var(--color-danger)] font-bold text-white" : "font-bold text-[var(--color-danger)]") : v === 0 ? "text-[var(--color-on-surface-variant)]/40" : ""}`}
                     style={shortage && cell.level !== "out" ? lowStyle : undefined}
                   >
@@ -139,7 +141,10 @@ function MetricTable({ m, metric, showHave }: { m: PlanMatrix; metric: Metric; s
   );
 }
 
-function ModelBlock({ m, showHave, material }: { m: PlanMatrix; showHave: boolean; material: MaterialSettings }) {
+// ลายเซ็นของยอดที่บันทึกแล้วของรุ่นนี้ เปลี่ยนเมื่อมีการบันทึก/โหลดใหม่ ใช้เป็น key รีเซ็ตช่องที่กรอกค้างของตารางสั่งผลิต
+const incomingSignature = (m: PlanMatrix) => m.colors.map((c) => Object.values(c.cells).map((x) => `${x.variantId}:${x.incoming}`).join(",")).join(";");
+
+function ModelBlock({ m, showHave, material, canEditIncoming, onSaveIncoming }: { m: PlanMatrix; showHave: boolean; material: MaterialSettings; canEditIncoming: boolean; onSaveIncoming: (edits: IncomingEdit[]) => Promise<void> }) {
   const brand = useStore((s) => (m.brandId ? s.brands[m.brandId] : undefined));
   return (
     <Card className="overflow-hidden" style={brandBarStyle(brand)}>
@@ -156,7 +161,11 @@ function ModelBlock({ m, showHave, material }: { m: PlanMatrix; showHave: boolea
         </summary>
         <div className="flex flex-col gap-5 overflow-x-auto px-2 pb-4 sm:flex-row sm:gap-8 sm:px-5 sm:pb-5">
           {METRICS.map((metric) => (
-            <MetricTable key={metric} m={m} metric={metric} showHave={showHave} />
+            <Fragment key={metric}>
+              <MetricTable m={m} metric={metric} showHave={showHave} />
+              {/* ตารางกรอกสั่งผลิตแล้วยังไม่เข้า อยู่ต่อจากสต็อกปัจจุบัน ก่อนตารางที่ต้องผลิต (key ตามยอดที่บันทึกแล้ว ให้ตารางเริ่มใหม่หลังบันทึก) */}
+              {metric === "stock" && <IncomingTable key={incomingSignature(m)} m={m} canEdit={canEditIncoming} onSave={onSaveIncoming} />}
+            </Fragment>
           ))}
           {m.totals.need > 0 && <MaterialSideTable colors={m.colors.map((c) => ({ color: c.color, need: c.need }))} settings={material} />}
         </div>
@@ -291,6 +300,9 @@ function ImportCard({ onSaved }: { onSaved: () => void }) {
 function PlanContent() {
   const state = useStore();
   const canImport = useCan("report.view"); // ทุกคนที่ดูสินค้าได้เห็นแผน แต่นำเข้าไฟล์ยอดขายได้เฉพาะผู้มีสิทธิ์ดูรายงาน
+  const canEditIncoming = useCan("product.write"); // กรอกยอดสั่งผลิตแล้วยังไม่เข้า: ผู้มีสิทธิ์แก้สินค้า (ผู้จัดการ พนักงานคลัง แอดมิน)
+  const user = useCurrentUser();
+  const [incoming, setIncoming] = useState<Map<string, number>>(() => new Map());
   const [baseline, setBaseline] = useState<{ rows: (BaselineInput & { month: string })[]; months: string[] }>({ rows: [], months: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -301,12 +313,16 @@ function PlanContent() {
   // โชว์ของที่มี (คลัง + รอเย็บ) ในช่องที่ไม่ขาดของตาราง "ที่ต้องผลิต" (ติ๊กปิดได้ถ้ารู้สึกตัวเลขเยอะ)
   const [showHave, setShowHave] = useState(true);
   const [includeWip, setIncludeWip] = useState(true); // ติ๊ก = ของที่มีรวมชิ้นที่ตัดแล้วรอเย็บที่ BC / ไม่ติ๊ก = นับแต่ของในคลัง
+  const [includeIncoming, setIncludeIncoming] = useState(true); // ติ๊ก = ของที่มีรวมของที่สั่งผลิตแล้วยังไม่เข้า (ที่กรอกเอง) / ไม่ติ๊ก = ไม่นับ (ยังเห็นตัวเลขที่กรอกไว้)
   const [picked, setPicked] = useState<string[]>([]);
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      setBaseline(await loadBaseline(createClient()));
+      const supabase = createClient();
+      const [base, inc] = await Promise.all([loadBaseline(supabase), loadIncoming(supabase)]);
+      setBaseline(base);
+      setIncoming(inc);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "โหลดข้อมูลไม่สำเร็จ");
@@ -384,20 +400,33 @@ function PlanContent() {
     if (next.length > 0) setPicked(next);
   };
 
-  const matrices = useMemo(() => productionPlan(state, baseRows, { months: Number(months), brandId, search, includeWip }), [state, baseRows, months, brandId, search, includeWip]);
+  async function handleSaveIncoming(edits: IncomingEdit[]) {
+    if (!user || edits.length === 0) return;
+    try {
+      const supabase = createClient();
+      await saveIncoming(supabase, edits, { userId: user.id, userName: user.name });
+      setIncoming(await loadIncoming(supabase));
+      toastSuccess(`บันทึกยอดสั่งผลิตแล้ว ${formatNumber(edits.length)} ช่อง`);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
+      throw e; // ให้ตารางรู้ว่าไม่สำเร็จ ไม่ล้างตัวเลขที่กรอกค้างไว้
+    }
+  }
+
+  const matrices = useMemo(() => productionPlan(state, baseRows, { months: Number(months), brandId, search, includeWip, incoming, includeIncoming }), [state, baseRows, months, brandId, search, includeWip, incoming, includeIncoming]);
   // ขาดรวมถ้าดูล่วงหน้า 1-12 เดือน พร้อมวันที่ปลายทาง (วันนี้ + n เดือน) ใช้บนปุ่มเลือก
   const shortageByMonths = useMemo(() => {
     const today = new Date();
     return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => ({
       n,
       until: formatPlanDate(addMonthsClamped(today, n)),
-      need: productionPlan(state, baseRows, { months: n, brandId, search, includeWip }).reduce((t, m) => t + m.totals.need, 0),
+      need: productionPlan(state, baseRows, { months: n, brandId, search, includeWip, incoming, includeIncoming }).reduce((t, m) => t + m.totals.need, 0),
     }));
-  }, [state, baseRows, brandId, search, includeWip]);
+  }, [state, baseRows, brandId, search, includeWip, incoming, includeIncoming]);
   const untilDate = shortageByMonths.find((x) => String(x.n) === months)?.until ?? "";
   const sum = matrices.reduce(
-    (s, m) => ({ stock: s.stock + m.totals.stock, wip: s.wip + m.totals.wip, have: s.have + m.totals.have, need: s.need + m.totals.need, urgent: s.urgent + m.totals.urgent }),
-    { stock: 0, wip: 0, have: 0, need: 0, urgent: 0 }
+    (s, m) => ({ stock: s.stock + m.totals.stock, wip: s.wip + m.totals.wip, incoming: s.incoming + m.totals.incoming, have: s.have + m.totals.have, need: s.need + m.totals.need, urgent: s.urgent + m.totals.urgent }),
+    { stock: 0, wip: 0, incoming: 0, have: 0, need: 0, urgent: 0 }
   );
 
   return (
@@ -455,6 +484,10 @@ function PlanContent() {
           <input type="checkbox" checked={includeWip} onChange={(e) => setIncludeWip(e.target.checked)} />
           นับของที่ตัดแล้วรอเย็บ (ที่ BC) รวมด้วย
         </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={includeIncoming} onChange={(e) => setIncludeIncoming(e.target.checked)} />
+          นับของที่สั่งผลิตแล้วยังไม่เข้า รวมด้วย
+        </label>
         <span className="ml-auto">
           <ExcelPickButton items={matrices.map((m) => ({ id: m.productId, label: m.shape ? `${m.name} ${m.shape}` : m.name }))} onExport={(sel) => downloadWorkbook("วางแผนผลิต.xlsx", [{ name: "วางแผนผลิต", ...planSheet(state, matrices.filter((m) => sel.has(m.productId))) }])} disabled={matrices.length === 0} />
         </span>
@@ -502,6 +535,7 @@ function PlanContent() {
               <span className="text-2xl font-bold">{formatNumber(sum.have)}</span>
               <span className="text-sm text-[var(--color-on-surface-variant)]">
                 คลัง {formatNumber(sum.stock)} + รอเย็บที่ BC {formatNumber(sum.wip)}
+                {includeIncoming && sum.incoming > 0 && <> + สั่งผลิตแล้ว {formatNumber(sum.incoming)}</>}
               </span>
             </Card>
             <Card className="flex flex-col justify-center p-4">
@@ -511,11 +545,11 @@ function PlanContent() {
             </Card>
           </div>
           <p className="px-1 text-sm text-[var(--color-on-surface-variant)]">
-            ยอดขาย{baseLabel} · ดูล่วงหน้า {months} เดือน (ถึงวันที่ {untilDate}) · แต่ละรุ่นมีสามตารางเรียงข้างกัน (ยอดขาย → สต็อกปัจจุบัน → ที่ต้องผลิต) เลื่อนซ้าย-ขวาดูได้ · ในตารางที่ต้องผลิต{" "}
+            ยอดขาย{baseLabel} · ดูล่วงหน้า {months} เดือน (ถึงวันที่ {untilDate}) · แต่ละรุ่นมีตารางเรียงข้างกัน (ยอดขาย → สต็อกปัจจุบัน → สั่งผลิตแล้วยังไม่เข้า (กรอกเอง) → ที่ต้องผลิต) เลื่อนซ้าย-ขวาดูได้ · ในตารางที่ต้องผลิต{" "}
             <span className="rounded bg-[var(--color-danger)] px-1.5 py-0.5 text-xs font-semibold text-white">แดงเข้ม</span> ไม่มีของเลย <span className="rounded px-1.5 py-0.5 text-xs font-semibold text-[var(--color-danger)]" style={lowStyle}>แดงอ่อน</span> ขาดบางส่วน
           </p>
           {matrices.map((m) => (
-            <ModelBlock key={m.productId} m={m} showHave={showHave} material={material} />
+            <ModelBlock key={m.productId} m={m} showHave={showHave} material={material} canEditIncoming={canEditIncoming} onSaveIncoming={handleSaveIncoming} />
           ))}
         </>
       )}

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { planSheetRows, type PlanMatrix, type PlanCell } from "@/lib/utils/productionPlan";
 import { emptyState } from "@/lib/store/state";
 
-const cell = (demand: number, stock: number, wip: number, need: number): PlanCell => ({ variantId: "v", demand, stock, wip, have: stock + wip, diff: stock + wip - demand, need, coverDays: null });
+const cell = (demand: number, stock: number, wip: number, need: number): PlanCell => ({ variantId: "v", demand, stock, wip, incoming: 0, have: stock + wip, diff: stock + wip - demand, need, coverDays: null });
 
 describe("planSheetRows (Excel เป็นตารางสี x ไซซ์)", () => {
   it("วาง 4 ตารางเรียงข้างกัน มีรวมท้ายแถวและท้ายตาราง", () => {
