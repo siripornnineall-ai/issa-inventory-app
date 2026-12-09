@@ -25,7 +25,7 @@ import { REAL_DATA_START, monthRange, netSalesByVariant } from "@/lib/utils/sale
 import { brandBarStyle } from "@/lib/utils/brandColor";
 import { downloadWorkbook } from "@/lib/utils/excelMonths";
 import { formatNumber } from "@/lib/utils/money";
-import { addMonthsClamped, averageBaseline, formatPlanDate, planSheet, productionPlan, type BaselineInput, type PlanCell, type PlanMatrix } from "@/lib/utils/productionPlan";
+import { addMonthsClamped, averageBaseline, formatPlanDate, isPlanModel, planSheet, productionPlan, type BaselineInput, type PlanCell, type PlanMatrix } from "@/lib/utils/productionPlan";
 import { matchBaseline, parseBaselineCsv, parseBaselineSheets, type BaselineMatch } from "@/lib/utils/salesBaselineImport";
 
 function lastMonthStart(): string {
@@ -414,14 +414,14 @@ function PlanContent() {
     }
   }
 
-  const matrices = useMemo(() => productionPlan(state, baseRows, { months: Number(months), brandId, search, includeWip, incoming, includeIncoming }), [state, baseRows, months, brandId, search, includeWip, incoming, includeIncoming]);
+  const matrices = useMemo(() => productionPlan(state, baseRows, { months: Number(months), brandId, search, includeWip, incoming, includeIncoming }).filter((m) => isPlanModel(m.name)), [state, baseRows, months, brandId, search, includeWip, incoming, includeIncoming]);
   // ขาดรวมถ้าดูล่วงหน้า 1-12 เดือน พร้อมวันที่ปลายทาง (วันนี้ + n เดือน) ใช้บนปุ่มเลือก
   const shortageByMonths = useMemo(() => {
     const today = new Date();
     return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => ({
       n,
       until: formatPlanDate(addMonthsClamped(today, n)),
-      need: productionPlan(state, baseRows, { months: n, brandId, search, includeWip, incoming, includeIncoming }).reduce((t, m) => t + m.totals.need, 0),
+      need: productionPlan(state, baseRows, { months: n, brandId, search, includeWip, incoming, includeIncoming }).filter((m) => isPlanModel(m.name)).reduce((t, m) => t + m.totals.need, 0),
     }));
   }, [state, baseRows, brandId, search, includeWip, incoming, includeIncoming]);
   const untilDate = shortageByMonths.find((x) => String(x.n) === months)?.until ?? "";

@@ -252,3 +252,10 @@ export function addMonthsClamped(from: Date, n: number): Date {
 export function formatPlanDate(d: Date): string {
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
 }
+
+// หน้าวางแผนผลิตโชว์เฉพาะ 3 รุ่นนี้ (เจ้าของงานสั่ง 9 ธ.ค. 2026) ชื่อรุ่นตรงตามชื่อขาย ไม่สนตัวพิมพ์/ช่องว่าง ถ้าจะเพิ่มรุ่นให้เพิ่มที่นี่
+export const PLAN_MODELS = ["Billie Slim", "Billie Wide", "Wendy Mid"];
+const planKey = (n: string) => n.toLowerCase().replace(/\s+/g, "");
+export function isPlanModel(name: string): boolean {
+  return PLAN_MODELS.some((m) => planKey(m) === planKey(name));
+}
