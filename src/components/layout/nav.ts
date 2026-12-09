@@ -45,6 +45,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/equipment/stock-in", label: "รับอุปกรณ์เข้า", icon: "LogIn", perm: "stock.in" },
       { href: "/equipment/stock-out", label: "เบิกอุปกรณ์ออก", icon: "LogOut", perm: "stock.out" },
       { href: "/equipment/transfer", label: "โอนย้ายอุปกรณ์", icon: "ArrowLeftRight", perm: "stock.transfer" },
+      { href: "/equipment/stock-count", label: "นับสต็อกอุปกรณ์", icon: "ClipboardList", perm: "stock.adjust" },
       { href: "/equipment/low-stock", label: "อุปกรณ์ใกล้หมด", icon: "AlertTriangle" },
       { href: "/equipment/requisitions", label: "คำขอเบิกอุปกรณ์", icon: "ClipboardList" },
     ],
