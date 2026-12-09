@@ -14,6 +14,9 @@ import { Table, Thead, Tbody, Tr, Th, Td } from "@/components/ui/Table";
 import { useStore } from "@/lib/store";
 import { buildEquipmentOverview, qtyByEquipment, type EquipmentOverviewEntry } from "@/lib/utils/equipmentOverview";
 import { EQUIPMENT_TYPE_LABEL_TH } from "@/lib/types";
+import { BrandTag } from "@/components/ui/BrandTag";
+import { brandBarStyle } from "@/lib/utils/brandColor";
+import { brandForEquipment } from "@/lib/utils/equipmentBrand";
 import { formatNumber } from "@/lib/utils/money";
 
 // ช่องตัวเลข: 0 = หมด (จาง), ติดลบ = พื้นแดง
@@ -29,18 +32,18 @@ function OverviewTable({ entry }: { entry: EquipmentOverviewEntry }) {
   return (
     <Table className="min-w-max">
       <Thead>
-        <Tr className="bg-[var(--color-primary-container)] hover:bg-[var(--color-primary-container)]">
-          <Th className="sticky left-0 z-10 bg-[var(--color-primary-container)] px-3 py-2 text-white"> </Th>
+        <Tr className="bg-[var(--bar,var(--color-primary-container))] hover:bg-[var(--bar,var(--color-primary-container))]">
+          <Th className="sticky left-0 z-10 bg-[var(--bar,var(--color-primary-container))] px-3 py-2 text-[color:var(--bar-fg,#fff)]"> </Th>
           {entry.hasSizes ? (
             entry.sizes.map((s) => (
-              <Th key={s.item.id} className="px-3 py-2 text-center normal-case text-white">
+              <Th key={s.item.id} className="px-3 py-2 text-center normal-case text-[color:var(--bar-fg,#fff)]">
                 {s.item.size || "-"}
               </Th>
             ))
           ) : (
-            <Th className="px-3 py-2 text-center normal-case text-white">จำนวน</Th>
+            <Th className="px-3 py-2 text-center normal-case text-[color:var(--bar-fg,#fff)]">จำนวน</Th>
           )}
-          {entry.hasSizes && <Th className="bg-[var(--color-primary)] px-3 py-2 text-center normal-case text-white">รวม</Th>}
+          {entry.hasSizes && <Th className="bg-[var(--color-primary)] px-3 py-2 text-center normal-case text-[color:var(--bar-fg,#fff)]">รวม</Th>}
         </Tr>
       </Thead>
       <Tbody>
@@ -68,7 +71,7 @@ export default function EquipmentStockOverviewPage() {
   const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const [type, setType] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
-  const [hideEmpty, setHideEmpty] = useState(false);
+  const [hideEmpty, setHideEmpty] = useState(true); // ตั้งต้นซ่อนรายการที่ยังไม่มีสต็อก (เจ้าของงานสั่ง 9 ธ.ค. 2026) ติ๊กออกเพื่อดูทั้งหมด
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -215,18 +218,23 @@ export default function EquipmentStockOverviewPage() {
             </CardContent>
           </Card>
         ) : (
-          entries.map((entry) => (
+          entries.map((entry) => {
+            const brand = brandForEquipment(entry.group.primary, typeLabel(entry.group.primary.type), Object.values(state.brands));
+            return (
             <Card
               key={entry.group.key}
               id={"eq-" + entry.group.key}
               className={"scroll-mt-4 transition-shadow duration-500 " + (highlightKey === entry.group.key ? "ring-2 ring-[var(--color-primary-container)]" : "")}
+              style={{ ...brandBarStyle(brand), ...(brand?.color ? { borderLeft: `4px solid ${brand.color}` } : {}) }}
             >
               <CardContent className="p-0">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] px-4 py-3">
                   <div className="flex flex-wrap items-center gap-2">
+                    {brand && <BrandTag brandId={brand.id} variant="logo" />}
                     <Link href={"/equipment/" + entry.group.primary.id} className="text-base font-semibold hover:text-[var(--color-primary-container)]">
                       {entry.group.name}
                     </Link>
+                    {brand && brand.logoUrl && <span className="sr-only">{brand.name}</span>}
                     <Badge tone="primary">{typeLabel(entry.group.primary.type)}</Badge>
                     {entry.negativeCells > 0 && <Badge tone="danger">ติดลบ {entry.negativeCells} ช่อง</Badge>}
                   </div>
@@ -237,7 +245,8 @@ export default function EquipmentStockOverviewPage() {
                 <OverviewTable entry={entry} />
               </CardContent>
             </Card>
-          ))
+            );
+          })
         )}
       </PageContainer>
     </>
