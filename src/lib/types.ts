@@ -205,6 +205,7 @@ export interface Equipment {
   code: string;
   type: EquipmentType;
   size?: string; // ไซซ์ (ไม่บังคับ) แต่ละไซซ์เป็นอุปกรณ์แยกรายการ มีสต็อกของตัวเอง
+  color?: string; // สี (ไม่บังคับ) ชื่อเดียวกันแต่ต่างสี รวมเป็นการ์ดเดียว แต่ละสี × ไซซ์ เป็นรายการแยก
   description?: string;
   images: ProductImage[];
   supplierId?: string;

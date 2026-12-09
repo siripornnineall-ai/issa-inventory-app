@@ -31,6 +31,7 @@ export function EquipmentForm({ existing }: { existing?: Equipment }) {
 
   const [name, setName] = useState(existing?.name ?? "");
   const [size, setSize] = useState(existing?.size ?? "");
+  const [color, setColor] = useState(existing?.color ?? "");
   // โหมดเพิ่มใหม่เลือกได้หลายไซซ์ (สร้างอุปกรณ์ไซซ์ละรายการ) โหมดแก้ไขแก้ไซซ์ของรายการนี้รายการเดียว
   const [sizes, setSizes] = useState<string[]>([]);
   const [customSize, setCustomSize] = useState("");
@@ -99,6 +100,7 @@ export function EquipmentForm({ existing }: { existing?: Equipment }) {
       const payload = {
         name: name.trim(),
         size: size.trim() || undefined,
+        color: color.trim() || undefined,
         type,
         description: description || undefined,
         images,
@@ -174,6 +176,9 @@ export function EquipmentForm({ existing }: { existing?: Equipment }) {
                 <Plus className="h-4 w-4" />
               </Button>
             </div>
+          </FormField>
+          <FormField label="สี (ไม่บังคับ)" className="col-span-2">
+            <Input value={color} onChange={(e) => setColor(e.target.value)} placeholder="เช่น เขียว, ขาว, ดำ (ชื่อเดียวกันต่างสีจะรวมเป็นการ์ดเดียว)" />
           </FormField>
           {isEdit ? (
             <FormField label="ไซซ์ (ไม่บังคับ)" className="col-span-2">

@@ -315,6 +315,7 @@ async function syncStateDiffInner(supabase: SupabaseClient, prev: AppState, next
           code: e.code,
           type: e.type,
           size: e.size ?? null,
+          color: e.color ?? null,
           description: e.description ?? null,
           supplier_id: e.supplierId ?? null,
           purchase_price_per_unit: e.purchasePricePerUnit,

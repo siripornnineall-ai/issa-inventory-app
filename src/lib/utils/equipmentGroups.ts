@@ -22,7 +22,7 @@ export function groupEquipment(list: Equipment[]): EquipmentGroup[] {
     map.get(key)!.push(e);
   }
   return Array.from(map.entries()).map(([key, items]) => {
-    const sorted = [...items].sort((a, b) => compareSizes(a.size ?? "", b.size ?? ""));
+    const sorted = [...items].sort((a, b) => (a.color ?? "").localeCompare(b.color ?? "", "th") || compareSizes(a.size ?? "", b.size ?? ""));
     return { key, name: sorted[0].name, items: sorted, primary: sorted[0] };
   });
 }
@@ -31,4 +31,23 @@ export function groupEquipment(list: Equipment[]): EquipmentGroup[] {
 export function equipmentSiblings(all: Equipment[], e: Equipment): Equipment[] {
   const key = equipmentGroupKey(e);
   return groupEquipment(all.filter((x) => equipmentGroupKey(x) === key))[0]?.items ?? [e];
+}
+
+// สีที่มีในกลุ่ม (เรียงตามลำดับที่เจอ ไม่มีสี = สตริงว่าง) และไซซ์ที่มี (เรียงตามไซซ์) ใช้วาดตารางสี × ไซซ์
+export function groupColorRows(items: Equipment[]): { colors: string[]; sizes: string[]; hasColors: boolean; cell: (color: string, size: string) => Equipment | undefined } {
+  const colors: string[] = [];
+  const sizes: string[] = [];
+  for (const e of items) {
+    const c = e.color?.trim() ?? "";
+    if (!colors.includes(c)) colors.push(c);
+    const s = e.size?.trim() ?? "";
+    if (!sizes.includes(s)) sizes.push(s);
+  }
+  sizes.sort(compareSizes);
+  return {
+    colors,
+    sizes,
+    hasColors: colors.some(Boolean),
+    cell: (color, size) => items.find((e) => (e.color?.trim() ?? "") === color && (e.size?.trim() ?? "") === size),
+  };
 }

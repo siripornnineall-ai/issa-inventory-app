@@ -18,6 +18,7 @@ import { BrandTag } from "@/components/ui/BrandTag";
 import { brandBarStyle } from "@/lib/utils/brandColor";
 import { brandForEquipment } from "@/lib/utils/equipmentBrand";
 import { formatNumber } from "@/lib/utils/money";
+import { groupColorRows } from "@/lib/utils/equipmentGroups";
 
 // ช่องตัวเลข: 0 = หมด (จาง), ติดลบ = พื้นแดง
 function Cell({ value, low }: { value: number; low?: boolean }) {
@@ -28,7 +29,50 @@ function Cell({ value, low }: { value: number; low?: boolean }) {
   return <Td className={"px-3 py-2 text-center font-medium tabular-nums " + (low ? "text-[var(--color-danger)]" : "")}>{formatNumber(value)}</Td>;
 }
 
+// กลุ่มที่มีหลายสี: ตารางสี × ไซซ์ (แถวละสี มีรวมท้ายแถว/ท้ายตาราง) เหมือนตารางสินค้า
+function ColorOverviewTable({ entry }: { entry: EquipmentOverviewEntry }) {
+  const grid = groupColorRows(entry.group.items);
+  const qtyOf = (id?: string) => (id ? entry.sizes.find((s) => s.item.id === id)?.qty ?? 0 : 0);
+  const colTotal = (size: string) => grid.colors.reduce((t, c) => t + qtyOf(grid.cell(c, size)?.id), 0);
+  return (
+    <Table className="min-w-max">
+      <Thead>
+        <Tr className="bg-[var(--bar,var(--color-primary-container))] hover:bg-[var(--bar,var(--color-primary-container))]">
+          <Th className="sticky left-0 z-10 bg-[var(--bar,var(--color-primary-container))] px-3 py-2 text-[color:var(--bar-fg,#fff)]">สี</Th>
+          {grid.sizes.map((s) => (
+            <Th key={s} className="px-3 py-2 text-center normal-case text-[color:var(--bar-fg,#fff)]">{s || "จำนวน"}</Th>
+          ))}
+          <Th className="bg-[var(--color-primary)] px-3 py-2 text-center normal-case text-[color:var(--bar-fg,#fff)]">รวม</Th>
+        </Tr>
+      </Thead>
+      <Tbody>
+        {grid.colors.map((c) => {
+          const rowTotal = grid.sizes.reduce((t, s) => t + qtyOf(grid.cell(c, s)?.id), 0);
+          return (
+            <Tr key={c || "-"}>
+              <Td className="sticky left-0 z-10 bg-[var(--color-surface)] px-3 py-2 font-medium whitespace-nowrap">{c || "ไม่ระบุสี"}</Td>
+              {grid.sizes.map((s) => {
+                const item = grid.cell(c, s);
+                return item ? <Cell key={s} value={qtyOf(item.id)} low={qtyOf(item.id) > 0 && qtyOf(item.id) <= item.reorderPoint} /> : <Td key={s} className="px-3 py-2 text-center text-[var(--color-on-surface-variant)]/40">–</Td>;
+              })}
+              <Td className="bg-[var(--color-info-container)] px-3 py-2 text-center font-semibold tabular-nums">{formatNumber(rowTotal)}</Td>
+            </Tr>
+          );
+        })}
+        <Tr>
+          <Td className="sticky left-0 z-10 bg-[var(--color-surface-container)] px-3 py-2 font-semibold">รวม ({entry.group.primary.unit})</Td>
+          {grid.sizes.map((s) => (
+            <Td key={s} className="bg-[var(--color-surface-container)] px-3 py-2 text-center font-semibold tabular-nums">{formatNumber(colTotal(s))}</Td>
+          ))}
+          <Td className="bg-[var(--color-info-container)] px-3 py-2 text-center font-bold tabular-nums">{formatNumber(entry.total)}</Td>
+        </Tr>
+      </Tbody>
+    </Table>
+  );
+}
+
 function OverviewTable({ entry }: { entry: EquipmentOverviewEntry }) {
+  if (groupColorRows(entry.group.items).hasColors) return <ColorOverviewTable entry={entry} />;
   return (
     <Table className="min-w-max">
       <Thead>

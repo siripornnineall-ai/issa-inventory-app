@@ -4,7 +4,7 @@ import { Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { useStore } from "@/lib/store";
 import { getStockLevel } from "@/lib/store/engine";
-import { equipmentGroupKey, groupEquipment } from "@/lib/utils/equipmentGroups";
+import { equipmentGroupKey, groupColorRows, groupEquipment } from "@/lib/utils/equipmentGroups";
 import { formatNumber, formatTHB } from "@/lib/utils/money";
 
 // ตารางกรอกจำนวนของอุปกรณ์หนึ่งกลุ่มชื่อ (เช่น เลเบิ้ล Issa): หนึ่งคอลัมน์ต่อไซซ์ แถวบนบอกคงเหลือ แถวล่างให้กรอกจำนวน (ว่าง = ไม่เอาไซซ์นั้น)
@@ -40,6 +40,7 @@ export function EquipmentQtyGrid({
   const items = groupEquipment(Object.values(equipment).filter((e) => e.status === "active" && equipmentGroupKey(e) === groupKey))[0]?.items ?? [];
   if (items.length === 0) return null;
   const name = items[0].name;
+  const colorGrid = groupColorRows(items);
   const unit = items[0].unit;
   const total = items.reduce((t, e) => t + (qtys[e.id] ?? 0), 0);
 
@@ -76,6 +77,56 @@ export function EquipmentQtyGrid({
         </div>
       </div>
       <div className="overflow-x-auto">
+        {colorGrid.hasColors ? (
+          <table className="w-max border-collapse text-sm">
+            <thead>
+              <tr className="bg-[var(--color-primary-container)] text-white">
+                <th className="w-28 px-3 py-2 text-left font-medium">สี</th>
+                {colorGrid.sizes.map((sz) => (
+                  <th key={sz} className="w-20 px-1 py-2 text-center font-medium">{sz || "จำนวน"}</th>
+                ))}
+                <th className="w-20 bg-[var(--color-primary)] px-2 py-2 text-center font-medium">รวม</th>
+              </tr>
+            </thead>
+            <tbody>
+              {colorGrid.colors.map((c) => {
+                const rowTotal = colorGrid.sizes.reduce((t, sz) => t + (qtys[colorGrid.cell(c, sz)?.id ?? ""] ?? 0), 0);
+                return (
+                  <tr key={c || "-"} className="border-b border-[var(--color-border)]">
+                    <td className="px-3 py-2 font-medium">{c || "ไม่ระบุสี"}</td>
+                    {colorGrid.sizes.map((sz) => {
+                      const e = colorGrid.cell(c, sz);
+                      if (!e) return <td key={sz} className="px-1 py-1.5 text-center text-[var(--color-on-surface-variant)]/40">–</td>;
+                      const onHand = warehouseId ? getStockLevel(stock, e.id, warehouseId).qtyOnHand : 0;
+                      const over = warnOver && (qtys[e.id] ?? 0) > onHand;
+                      return (
+                        <td key={sz} className="px-1 py-1.5 text-center">
+                          <input
+                            type="number"
+                            min={0}
+                            inputMode="numeric"
+                            data-receive-cell
+                            aria-label={`${ariaVerb} ${name} ${c}${e.size ? ` ${e.size}` : ""}`.replace("  ", " ")}
+                            value={qtys[e.id] ?? ""}
+                            placeholder="–"
+                            onChange={(ev) => {
+                              const raw = ev.target.value;
+                              onQty(e.id, raw === "" ? undefined : Math.max(0, Math.floor(Number(raw)) || 0));
+                            }}
+                            onKeyDown={nextOnEnter}
+                            className={`h-9 w-16 rounded-lg border bg-white px-1 text-center text-sm font-semibold focus:outline-none ${over ? "border-[var(--color-danger)] text-[var(--color-danger)]" : "border-[var(--color-border)] focus:border-[var(--color-primary-container)]"}`}
+                          />
+                          <div className={`mt-0.5 text-[10px] ${over ? "font-semibold text-[var(--color-danger)]" : "text-[var(--color-on-surface-variant)]"}`}>{stockLabel} {formatNumber(onHand)}</div>
+                        </td>
+                      );
+                    })}
+                    <td className="bg-[var(--color-surface-container)] px-2 py-2 text-center font-semibold">{formatNumber(rowTotal)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
         <table className="w-max border-collapse text-sm">
           <thead>
             <tr className="bg-[var(--color-primary-container)] text-white">
@@ -130,6 +181,7 @@ export function EquipmentQtyGrid({
             </tr>
           </tbody>
         </table>
+        )}
       </div>
       {onCost && total > 0 && <p className="mt-2 text-right text-sm text-[var(--color-on-surface-variant)]">มูลค่า {formatTHB(total * unitCost)}</p>}
     </Card>
