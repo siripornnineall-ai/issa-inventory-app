@@ -25,6 +25,28 @@ export function firstCountMs(state: AppState, sinceMs = 0): number | null {
   return min;
 }
 
+// เดือน (ปี, เดือน 0-11) ที่มีการนับมากที่สุดในเดือนล่าสุดที่เคยนับ ใช้เป็นเดือนตั้งต้นของแท็บ
+// (ถ้าเปิดที่เดือนนี้ซึ่งมีนับแค่รุ่นเดียว จะเห็นไม่ครบทุกรุ่น) null = ยังไม่เคยนับ
+export function defaultRecountMonth(state: AppState, sinceMs = 0): { year: number; month0: number } | null {
+  const perMonth = new Map<string, { year: number; month0: number; variants: Set<string> }>();
+  let latestKey = "";
+  for (const m of Object.values(state.movements)) {
+    if (!isCountMovement(m) || !m.variantId) continue;
+    const d = new Date(m.createdAt);
+    if (!Number.isFinite(d.getTime()) || d.getTime() < sinceMs) continue;
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    let e = perMonth.get(key);
+    if (!e) perMonth.set(key, (e = { year: d.getFullYear(), month0: d.getMonth(), variants: new Set() }));
+    e.variants.add(m.variantId);
+    if (key > latestKey) latestKey = key;
+  }
+  if (!latestKey) return null;
+  // เลือกเดือนล่าสุด แต่ถ้าเดือนนั้นนับน้อยมาก (< 10% ของเดือนที่นับมากสุด) ให้ใช้เดือนที่นับมากสุดแทน
+  let best = perMonth.get(latestKey)!;
+  for (const e of perMonth.values()) if (e.variants.size > best.variants.size * 10) best = e;
+  return { year: best.year, month0: best.month0 };
+}
+
 export interface RecountCell {
   counted: number;
   // ยอดในระบบก่อนบันทึกผลนับ

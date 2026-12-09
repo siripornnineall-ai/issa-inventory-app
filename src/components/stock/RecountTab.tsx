@@ -10,7 +10,7 @@ import { Input, Select } from "@/components/ui/Field";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useStore } from "@/lib/store";
 import { brandBarStyle } from "@/lib/utils/brandColor";
-import { RECOUNT_REAL_START, firstCountMs, recountBetween, recountRealStartMs, recountSheetRows, type ProductRecount } from "@/lib/utils/recountMatrix";
+import { RECOUNT_REAL_START, defaultRecountMonth, firstCountMs, recountBetween, recountRealStartMs, recountSheetRows, type ProductRecount } from "@/lib/utils/recountMatrix";
 import { monthsSince } from "@/lib/utils/salesMatrix";
 import { downloadWorkbook, monthSheets } from "@/lib/utils/excelMonths";
 import { monthPeriod, periodFileKey, periodLabel, periodRange, type Period } from "@/lib/utils/period";
@@ -23,6 +23,8 @@ const diffTone = (n: number) => (n === 0 ? "text-[var(--color-on-surface-variant
 export function RecountTab({ brandId, setBrandId }: { brandId: string; setBrandId: (id: string) => void }) {
   const state = useStore();
   const [period, setPeriod] = useState<Period>(() => {
+    const m = defaultRecountMonth(state, recountRealStartMs());
+    if (m) return monthPeriod(m.year, m.month0);
     const d = new Date();
     return monthPeriod(d.getFullYear(), d.getMonth());
   });
