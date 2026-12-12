@@ -22,6 +22,7 @@ import { formatNumber, formatTHB } from "@/lib/utils/money";
 import { playBeep } from "@/lib/utils/beep";
 import { useUnsavedChangesGuard } from "@/lib/utils/useUnsavedChangesGuard";
 import { useDraft } from "@/lib/utils/useDraft";
+import { SHELF_OPTIONS } from "@/lib/utils/shelves";
 import { pruneRestoredTokens } from "@/lib/utils/draftRestore";
 import { DraftBanner } from "@/components/stock/DraftBanner";
 import { CancelStockInLink } from "@/components/stock/CancelStockInLink";
@@ -58,6 +59,8 @@ function StockInForm({ onAgain }: { onAgain: () => void }) {
   const [approvedByName, setApprovedByName] = useState("");
   const [billNumber, setBillNumber] = useState("");
   const [note, setNote] = useState("");
+  // ชั้นวางที่เก็บของรอบนี้ ว่าง = ไม่เปลี่ยนตำแหน่งเดิมของสินค้า
+  const [shelf, setShelf] = useState("");
   // รับมาจาก: รับเข้าปกติ หรือ เย็บเสร็จจากโรงงาน BC (หักจากตัวที่ยังไม่เย็บของสี/ไซซ์เดียวกัน)
   const [source, setSource] = useState<"normal" | "wip">("normal");
   const [lines, setLines] = useState<Line[]>([]);
@@ -81,8 +84,8 @@ function StockInForm({ onAgain }: { onAgain: () => void }) {
 
   // เก็บร่างไว้ในเครื่อง: ปิดแอป/สลับแอปแล้วกลับมา รายการที่สแกนค้างไว้ไม่หาย (ถามก่อนว่าจะทำต่อไหม)
   const draftValue = useMemo(
-    () => ({ warehouseId, supplierId, poNumber, issuePo, issuedByName, approvedByName, billNumber, note, source, lines, scannedTokensByVariant }),
-    [warehouseId, supplierId, poNumber, issuePo, issuedByName, approvedByName, billNumber, note, source, lines, scannedTokensByVariant]
+    () => ({ warehouseId, supplierId, poNumber, issuePo, issuedByName, approvedByName, billNumber, note, source, shelf, lines, scannedTokensByVariant }),
+    [warehouseId, supplierId, poNumber, issuePo, issuedByName, approvedByName, billNumber, note, source, shelf, lines, scannedTokensByVariant]
   );
   const draft = useDraft({
     key: user ? `issa-draft:stock-in:${user.id}` : null,
@@ -98,6 +101,7 @@ function StockInForm({ onAgain }: { onAgain: () => void }) {
       setApprovedByName(v.approvedByName ?? "");
       setBillNumber(v.billNumber ?? "");
       setNote(v.note ?? "");
+      setShelf(v.shelf ?? "");
       setSource(v.source === "wip" ? "wip" : "normal");
       setLines(pruned.lines);
       setScannedTokensByVariant(pruned.scanned);
@@ -242,6 +246,7 @@ function StockInForm({ onAgain }: { onAgain: () => void }) {
         receivedByName: user.name,
         note: note || undefined,
         fromWip: fromWip || undefined,
+        storageLocation: shelf || undefined,
         lines: lines.map((l) => ({ itemId: l.variantId, qty: l.qty, unitCost: l.unitCost })),
       });
       for (const tokenIds of Object.values(scannedTokensByVariant)) {
@@ -358,6 +363,16 @@ function StockInForm({ onAgain }: { onAgain: () => void }) {
               </FormField>
             </>
           )}
+          <FormField label="เก็บที่ชั้น" hint={shelf ? `ตำแหน่งจัดเก็บของสินค้าทุกตัวในใบนี้จะถูกตั้งเป็น "${shelf}"` : "ไม่เลือก = ไม่เปลี่ยนตำแหน่งเดิมของสินค้า"}>
+            <Select value={shelf} onChange={(e) => setShelf(e.target.value)}>
+              <option value="">ไม่ระบุ</option>
+              {SHELF_OPTIONS.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </Select>
+          </FormField>
           <FormField label="หมายเหตุ" className="col-span-2 lg:col-span-3">
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="หมายเหตุเพิ่มเติม (ถ้ามี)" />
           </FormField>

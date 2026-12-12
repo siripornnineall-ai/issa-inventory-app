@@ -468,6 +468,8 @@ export interface StockInInput {
   note?: string;
   // รับมาจาก "เย็บเสร็จจากโรงงาน BC": ทุกบรรทัดถูกหักจากตัวที่ยังไม่เย็บของสี/ไซซ์เดียวกัน (เฉพาะสินค้า ไม่ใช่อุปกรณ์)
   fromWip?: boolean;
+  // ชั้นวางที่เก็บของรอบนี้ (เฉพาะสินค้า) ตั้งเป็นตำแหน่งจัดเก็บของทุกตัวเลือกในใบ ว่าง = ไม่เปลี่ยน
+  storageLocation?: string;
   lines: { itemId: string; qty: number; unitCost?: number }[];
 }
 
@@ -520,6 +522,8 @@ export function stockIn(draft: Draft<AppState>, input: StockInInput): StockInDoc
       createdAt: input.date,
     } as StockMovement);
     lines.push({ id: newId(), itemId: line.itemId, qty: line.qty, unitCost: line.unitCost, ...(input.fromWip ? { fromWip: true } : {}) });
+    const shelf = input.storageLocation?.trim();
+    if (shelf && input.itemType === "product" && draft.variants[line.itemId]) draft.variants[line.itemId].storageLocation = shelf;
   }
 
   const doc: StockInDoc = {
