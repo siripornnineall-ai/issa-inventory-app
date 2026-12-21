@@ -10,6 +10,7 @@ const ROUTE_VIEW_PERMS: [string, Permission][] = [
   ["/factory-bc", "view.products"],
   ["/production-plan", "view.products"],
   ["/sos", "view.products"],
+  ["/resale", "view.products"],
   ["/low-stock", "view.products"],
   ["/stock-count", "view.products"],
   ["/equipment", "view.equipment"],

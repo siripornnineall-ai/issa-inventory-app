@@ -25,6 +25,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/factory-bc", label: "โรงงาน BC", icon: "Factory" },
       { href: "/production-plan", label: "วางแผนผลิต", icon: "TrendingUp" },
       { href: "/sos", label: "สาขาหน้าร้าน SOS", icon: "Store" },
+      { href: "/resale", label: "สินค้ารับมาขาย", icon: "PackageSearch" },
       { href: "/products/new", label: "เพิ่มสินค้าใหม่", icon: "PackagePlus", perm: "product.write" },
       { href: "/products/labels", label: "พิมพ์บาร์โค้ด", icon: "Barcode", perm: "product.write" },
       { href: "/products/notice-sticker", label: "สติ๊กเกอร์แจ้งลูกค้า", icon: "Video", perm: "product.write" },
