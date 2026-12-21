@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { PackageSearch, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ImagePlus, PackageSearch, Pencil, Plus, Search, Trash2, Upload } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Card } from "@/components/ui/Card";
@@ -13,6 +13,9 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { useCan, useCurrentUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/client";
 import { deleteResaleProduct, loadResaleProducts, saveResaleProduct, type ResaleInput } from "@/lib/supabase/resaleProducts";
+import { clearResaleImage, importResaleImages, uploadResaleImageFile, type ResaleImageKind } from "@/lib/supabase/resaleImages";
+import { extractResaleImages } from "@/lib/utils/resaleImageImport";
+import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { RESALE_BRANDS, conservativeProfit, filterResale, formatRange, sellRange, type ResaleBrandKey, type ResaleProduct } from "@/lib/utils/resaleProducts";
 
@@ -43,6 +46,9 @@ export default function ResalePage() {
   const [sort, setSort] = useState<SortKey>("name");
   const [editing, setEditing] = useState<ResaleProduct | "new" | null>(null);
   const [deleting, setDeleting] = useState<ResaleProduct | null>(null);
+  const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null);
+  const [importing, setImporting] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   // เริ่มที่ loading = true อยู่แล้ว โหลดซ้ำหลังบันทึกไม่ต้องกลับไปหน้าโหลด (ตารางเดิมค้างไว้จนข้อมูลใหม่มา)
   const reload = useCallback(async () => {
@@ -76,6 +82,26 @@ export default function ResalePage() {
       await reload();
     } catch (e) {
       toastError(e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
+    }
+  }
+
+  // นำเข้ารูปจากไฟล์ Excel (ชีต "สรุปสินค้า" คอลัมน์ รูปบริษัท / รูปที่ซื้อจาก Shopee) ผูกตามชื่อรุ่น ข้ามสินค้าที่มีรูปแล้ว
+  async function onImportFile(file: File) {
+    try {
+      setImporting("กำลังอ่านรูปจากไฟล์...");
+      const rows = extractResaleImages(await file.arrayBuffer());
+      const r = await importResaleImages(createClient(), items, rows, {
+        overwrite: false,
+        onProgress: (d, t) => setImporting(`กำลังอัปโหลดรูป ${d}/${t}`),
+      });
+      await reload();
+      const extra = [r.skippedHasImage ? `ข้าม ${r.skippedHasImage} รูปที่มีอยู่แล้ว` : "", r.notFound.length ? `ไม่พบชื่อในระบบ ${r.notFound.length} รายการ` : "", r.failed.length ? `ไม่สำเร็จ ${r.failed.length} รูป` : ""].filter(Boolean).join(" · ");
+      (r.failed.length ? toastError : toastSuccess)(`อัปโหลดรูปแล้ว ${r.uploaded} รูป${extra ? " · " + extra : ""}`);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "นำเข้ารูปไม่สำเร็จ");
+    } finally {
+      setImporting(null);
+      if (fileRef.current) fileRef.current.value = "";
     }
   }
 
@@ -118,9 +144,15 @@ export default function ResalePage() {
           </Select>
           <span className="text-sm text-[var(--color-on-surface-variant)]">{rows.length.toLocaleString("en-US")} รายการ</span>
           {canWrite && (
-            <Button className="ml-auto" onClick={() => setEditing("new")}>
-              <Plus className="h-4 w-4" /> เพิ่มสินค้า
-            </Button>
+            <div className="ml-auto flex items-center gap-2">
+              <input ref={fileRef} type="file" accept=".xlsx" className="hidden" aria-label="เลือกไฟล์ Excel ที่มีรูป" onChange={(e) => e.target.files?.[0] && void onImportFile(e.target.files[0])} />
+              <Button variant="ghost" onClick={() => fileRef.current?.click()} disabled={Boolean(importing)}>
+                <Upload className="h-4 w-4" /> {importing ?? "นำเข้ารูปจาก Excel"}
+              </Button>
+              <Button onClick={() => setEditing("new")}>
+                <Plus className="h-4 w-4" /> เพิ่มสินค้า
+              </Button>
+            </div>
           )}
         </div>
 
@@ -142,6 +174,7 @@ export default function ResalePage() {
               <Table>
                 <Thead>
                   <Tr>
+                    <Th>รูป</Th>
                     <Th>ชื่อสินค้า</Th>
                     <Th className="text-right">ราคาซื้อ (บาท)</Th>
                     {RESALE_BRANDS.map((b) => (
@@ -158,6 +191,18 @@ export default function ResalePage() {
                 <Tbody>
                   {rows.map((p) => (
                     <Tr key={p.id}>
+                      <Td>
+                        <div className="flex gap-1">
+                          {[p.imageUrl, p.shopeeImageUrl].map((u, i) =>
+                            u ? (
+                              <button key={i} type="button" onClick={() => setPreview({ src: u, alt: `${p.name} ${i === 0 ? "รูปบริษัท" : "รูปที่ซื้อจาก Shopee"}` })} aria-label={`ดูรูป ${p.name} ${i === 0 ? "รูปบริษัท" : "รูป Shopee"}`}>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={u} alt="" loading="lazy" className="h-12 w-12 rounded-lg border border-[var(--color-outline-variant)] object-cover" />
+                              </button>
+                            ) : null,
+                          )}
+                        </div>
+                      </Td>
                       <Td className="font-medium">{p.name}</Td>
                       <Td className="text-right">
                         {formatRange(p.buyMin, p.buyMax)}
@@ -194,7 +239,8 @@ export default function ResalePage() {
         <p className="px-1 text-xs text-[var(--color-on-surface-variant)]">ราคาเป็นช่วง (ต่ำสุด – สูงสุด) เพราะซื้อ/ตั้งขายหลายรอบราคาไม่เท่ากัน กำไรประมาณคิดแบบระวัง: ราคาขายต่ำสุด − ราคาซื้อสูงสุด</p>
       </PageContainer>
 
-      {editing && <ResaleDialog key={editing === "new" ? "new" : editing.id} product={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSave={onSave} />}
+      {preview && <ImageLightbox src={preview.src} alt={preview.alt} onClose={() => setPreview(null)} />}
+      {editing && <ResaleDialog key={editing === "new" ? "new" : editing.id} product={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSave={onSave} onImagesChanged={reload} />}
       <ConfirmDialog open={Boolean(deleting)} onClose={() => setDeleting(null)} onConfirm={onDelete} title="ลบสินค้ารับมาขาย" description={deleting ? `ลบ "${deleting.name}" ออกจากรายการ? (ไม่กระทบสต็อก)` : undefined} confirmLabel="ลบ" danger />
     </>
   );
@@ -212,7 +258,7 @@ function PriceRange({ label, min, max, setMin, setMax }: { label: string; min: s
   );
 }
 
-function ResaleDialog({ product, onClose, onSave }: { product: ResaleProduct | null; onClose: () => void; onSave: (p: ResaleInput) => Promise<void> }) {
+function ResaleDialog({ product, onClose, onSave, onImagesChanged }: { product: ResaleProduct | null; onClose: () => void; onSave: (p: ResaleInput) => Promise<void>; onImagesChanged: () => Promise<void> }) {
   const [name, setName] = useState(product?.name ?? "");
   const [buyMin, setBuyMin] = useState(toStr(product?.buyMin ?? null));
   const [buyMax, setBuyMax] = useState(toStr(product?.buyMax ?? null));
@@ -288,7 +334,74 @@ function ResaleDialog({ product, onClose, onSave }: { product: ResaleProduct | n
         <FormField label="หมายเหตุ" className="sm:col-span-2">
           <Input value={note} onChange={(e) => setNote(e.target.value)} />
         </FormField>
+        {product ? (
+          <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+            <ImageSlot productId={product.id} kind="company" label="รูปบริษัท" url={product.imageUrl ?? null} onChanged={onImagesChanged} />
+            <ImageSlot productId={product.id} kind="shopee" label="รูปที่ซื้อจาก Shopee" url={product.shopeeImageUrl ?? null} onChanged={onImagesChanged} />
+          </div>
+        ) : (
+          <p className="text-xs text-[var(--color-on-surface-variant)] sm:col-span-2">เพิ่มรูปได้หลังบันทึกสินค้าแล้ว (กดแก้ไขสินค้านั้น)</p>
+        )}
       </div>
     </Dialog>
+  );
+}
+
+// ช่องรูป 1 ช่อง: อัปโหลดทันทีที่เลือกไฟล์ (ไม่รอกดบันทึกฟอร์ม) เพราะเก็บแยกจากข้อมูลราคา
+function ImageSlot({ productId, kind, label, url, onChanged }: { productId: string; kind: ResaleImageKind; label: string; url: string | null; onChanged: () => Promise<void> }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [shown, setShown] = useState<string | null>(url);
+  const [busy, setBusy] = useState(false);
+
+  async function pick(file: File) {
+    if (file.size > 5 * 1024 * 1024) return toastError("ไฟล์ใหญ่เกิน 5MB");
+    setBusy(true);
+    try {
+      setShown(await uploadResaleImageFile(createClient(), productId, kind, file));
+      await onChanged();
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "อัปโหลดไม่สำเร็จ");
+    } finally {
+      setBusy(false);
+      if (ref.current) ref.current.value = "";
+    }
+  }
+  async function remove() {
+    setBusy(true);
+    try {
+      await clearResaleImage(createClient(), productId, kind);
+      setShown(null);
+      await onChanged();
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "ลบรูปไม่สำเร็จ");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <FormField label={label}>
+      <div className="flex items-center gap-3">
+        {shown ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={shown} alt={label} className="h-20 w-20 rounded-lg border border-[var(--color-outline-variant)] object-cover" />
+        ) : (
+          <div className="flex h-20 w-20 items-center justify-center rounded-lg border border-dashed border-[var(--color-outline-variant)] text-[var(--color-on-surface-variant)]">
+            <ImagePlus className="h-6 w-6" />
+          </div>
+        )}
+        <div className="flex flex-col gap-1">
+          <input ref={ref} type="file" accept="image/*" className="hidden" aria-label={`เลือกไฟล์ ${label}`} onChange={(e) => e.target.files?.[0] && void pick(e.target.files[0])} />
+          <Button variant="ghost" onClick={() => ref.current?.click()} disabled={busy}>
+            {busy ? "กำลังอัปโหลด..." : shown ? "เปลี่ยนรูป" : "เลือกรูป"}
+          </Button>
+          {shown && !busy && (
+            <button type="button" onClick={() => void remove()} className="text-xs text-[var(--color-danger)] hover:underline">
+              เอารูปออก
+            </button>
+          )}
+        </div>
+      </div>
+    </FormField>
   );
 }

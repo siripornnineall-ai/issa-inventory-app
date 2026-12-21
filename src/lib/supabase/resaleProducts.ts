@@ -3,7 +3,7 @@ import type { ResaleProduct } from "@/lib/utils/resaleProducts";
 
 // สินค้ารับมาขาย (ตาราง resale_products ของ migration 0053) อ่าน/เขียนตรง ไม่ผ่าน state ของแอป ไม่แตะสต็อก
 
-const COLS = "id, name, buy_min, buy_max, buy_unit, sell_activewear_min, sell_activewear_max, sell_apparel_min, sell_apparel_max, sell_fasonaf_min, sell_fasonaf_max, note";
+const COLS = "id, name, buy_min, buy_max, buy_unit, sell_activewear_min, sell_activewear_max, sell_apparel_min, sell_apparel_max, sell_fasonaf_min, sell_fasonaf_max, note, image_url, shopee_image_url";
 
 type Row = Record<string, unknown>;
 const num = (v: unknown): number | null => (v === null || v === undefined || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : null);
@@ -22,10 +22,13 @@ function fromRow(r: Row): ResaleProduct {
     sellFasonafMin: num(r.sell_fasonaf_min),
     sellFasonafMax: num(r.sell_fasonaf_max),
     note: (r.note as string | null) ?? null,
+    imageUrl: (r.image_url as string | null) ?? null,
+    shopeeImageUrl: (r.shopee_image_url as string | null) ?? null,
   };
 }
 
-export type ResaleInput = Omit<ResaleProduct, "id"> & { id?: string };
+// รูปไม่อยู่ในฟอร์มแก้ไข (อัปโหลดแยกใน resaleImages.ts) บันทึกฟอร์มจึงไม่แตะรูป
+export type ResaleInput = Omit<ResaleProduct, "id" | "imageUrl" | "shopeeImageUrl"> & { id?: string };
 
 // ดึงทีละหน้า 1,000 แถว เพราะ PostgREST ตอบสูงสุดเท่านั้นต่อคำขอ
 export async function loadResaleProducts(supabase: SupabaseClient): Promise<ResaleProduct[]> {

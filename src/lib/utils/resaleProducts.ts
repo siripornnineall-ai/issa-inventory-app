@@ -12,6 +12,8 @@ export interface ResaleProduct {
   sellFasonafMin: number | null;
   sellFasonafMax: number | null;
   note: string | null;
+  imageUrl?: string | null; // รูปบริษัท
+  shopeeImageUrl?: string | null; // รูปที่ซื้อจาก Shopee
 }
 
 export type ResaleBrandKey = "activewear" | "apparel" | "fasonaf";
