@@ -14,10 +14,13 @@ export interface ResaleProduct {
   note: string | null;
   imageUrl?: string | null; // รูปบริษัท
   shopeeImageUrl?: string | null; // รูปที่ซื้อจาก Shopee
-  productLinks?: ProductLinks; // ลิงก์สินค้า Shopee แยกตามร้าน/แบรนด์
+  purchaseLinks?: PurchaseLink[]; // ลิงก์ที่สั่งซื้อมา (ลิงก์ออเดอร์/สินค้าที่ซื้อ)
 }
 
-export type ProductLinks = Partial<Record<ResaleBrandKey, string>>;
+export interface PurchaseLink {
+  title: string;
+  url: string;
+}
 
 export type ResaleBrandKey = "activewear" | "apparel" | "fasonaf";
 export const RESALE_BRANDS: { key: ResaleBrandKey; label: string }[] = [
@@ -63,28 +66,25 @@ export function filterResale(list: ResaleProduct[], opts: { search?: string; bra
   });
 }
 
-// ชื่อร้านในไฟล์ ("ISSA Activewear", "ISSA Apparel", "Fasonaf Apparel") -> คีย์แบรนด์
-export function brandKeyFromShop(shop: string): ResaleBrandKey | null {
-  const t = shop.toLowerCase();
-  if (t.includes("fasonaf")) return "fasonaf";
-  if (t.includes("activewear")) return "activewear";
-  if (t.includes("apparel")) return "apparel";
-  return null;
-}
-
-// ลิงก์สินค้าที่ใช้ได้: https เท่านั้น (ใช้เปิดในแท็บใหม่ ห้ามรับ javascript: ฯลฯ)
+// ลิงก์ที่ใช้ได้: https เท่านั้น (ใช้เปิดในแท็บใหม่ ห้ามรับ javascript: ฯลฯ)
 export function cleanLinkUrl(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const t = v.trim();
   return /^https:\/\/[^\s]+$/i.test(t) ? t : null;
 }
 
-export function cleanLinks(raw: unknown): ProductLinks {
-  const out: ProductLinks = {};
-  if (!raw || typeof raw !== "object") return out;
-  for (const b of RESALE_BRANDS) {
-    const u = cleanLinkUrl((raw as Record<string, unknown>)[b.key]);
-    if (u) out[b.key] = u;
+// รายการลิงก์ที่สั่งซื้อ: ทิ้งรายการที่ลิงก์ไม่ใช่ https ตัดลิงก์ซ้ำ (เก็บอันแรก) สูงสุด 20 ลิงก์ต่อรุ่น
+export function cleanPurchaseLinks(raw: unknown): PurchaseLink[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: PurchaseLink[] = [];
+  for (const it of raw) {
+    const url = cleanLinkUrl((it as { url?: unknown } | null)?.url);
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const title = (it as { title?: unknown }).title;
+    out.push({ title: typeof title === "string" ? title.trim() : "", url });
+    if (out.length >= 20) break;
   }
   return out;
 }

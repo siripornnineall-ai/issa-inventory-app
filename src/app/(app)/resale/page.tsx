@@ -13,11 +13,11 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { useCan, useCurrentUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/client";
 import { deleteResaleProduct, loadResaleProducts, saveResaleProduct, type ResaleInput } from "@/lib/supabase/resaleProducts";
-import { clearResaleImage, importResaleImages, importResaleLinks, uploadResaleImageFile, type ResaleImageKind } from "@/lib/supabase/resaleImages";
-import { extractResaleImages, extractResaleLinks } from "@/lib/utils/resaleImageImport";
+import { clearResaleImage, importResaleImages, importPurchaseLinks, uploadResaleImageFile, type ResaleImageKind } from "@/lib/supabase/resaleImages";
+import { extractResaleImages, extractPurchaseLinks } from "@/lib/utils/resaleImageImport";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { toastError, toastSuccess } from "@/lib/toast";
-import { RESALE_BRANDS, cleanLinkUrl, cleanLinks, conservativeProfit, filterResale, formatRange, sellRange, type ResaleBrandKey, type ResaleProduct } from "@/lib/utils/resaleProducts";
+import { RESALE_BRANDS, cleanLinkUrl, cleanPurchaseLinks, conservativeProfit, filterResale, formatRange, sellRange, type ResaleBrandKey, type ResaleProduct } from "@/lib/utils/resaleProducts";
 
 type SortKey = "name" | "buy" | "profit";
 
@@ -98,11 +98,11 @@ export default function ResalePage() {
       // ลิงก์สินค้าอยู่อีกชีตของไฟล์เดียวกัน (ไม่มีชีตนี้ก็ข้าม ไม่ให้ล้มทั้งงาน)
       let linkMsg = "";
       try {
-        setImporting("กำลังใส่ลิงก์สินค้า...");
-        const lr = await importResaleLinks(createClient(), items, extractResaleLinks(buf));
-        linkMsg = ` · ลิงก์สินค้า ${lr.updated} รุ่น${lr.failed.length ? ` (ไม่สำเร็จ ${lr.failed.length})` : ""}`;
+        setImporting("กำลังใส่ลิงก์ที่สั่งซื้อ...");
+        const lr = await importPurchaseLinks(createClient(), items, extractPurchaseLinks(buf));
+        linkMsg = ` · ลิงก์ที่สั่งซื้อ ${lr.updated} รุ่น${lr.failed.length ? ` (ไม่สำเร็จ ${lr.failed.length})` : ""}`;
       } catch {
-        linkMsg = " · ไม่พบชีตลิงก์สินค้า";
+        linkMsg = " · ไม่พบชีต/คอลัมน์ลิงก์ที่สั่งซื้อ";
       }
       await reload();
       const extra = [r.skippedHasImage ? `ข้าม ${r.skippedHasImage} รูปที่มีอยู่แล้ว` : "", r.notFound.length ? `ไม่พบชื่อในระบบ ${r.notFound.length} รายการ` : "", r.failed.length ? `ไม่สำเร็จ ${r.failed.length} รูป` : ""].filter(Boolean).join(" · ");
@@ -192,7 +192,7 @@ export default function ResalePage() {
                         ขาย {b.label}
                       </Th>
                     ))}
-                    <Th>ลิงก์สินค้า</Th>
+                    <Th>ลิงก์ที่สั่งซื้อ</Th>
                     <Th className="text-right" title="ราคาขายต่ำสุดที่ตั้งไว้ ลบราคาซื้อสูงสุด">
                       กำไร/ชิ้น (ประมาณ)
                     </Th>
@@ -229,14 +229,11 @@ export default function ResalePage() {
                       })}
                       <Td>
                         <div className="flex flex-wrap gap-1">
-                          {RESALE_BRANDS.map((b) => {
-                            const u = p.productLinks?.[b.key];
-                            return u ? (
-                              <a key={b.key} href={u} target="_blank" rel="noopener noreferrer" aria-label={`เปิดลิงก์ ${p.name} ${b.label}`} className="rounded-md bg-[var(--color-surface-container)] px-2 py-0.5 text-xs font-medium text-[var(--color-primary)] hover:underline">
-                                {b.label.replace("ISSA ", "")}
-                              </a>
-                            ) : null;
-                          })}
+                          {(p.purchaseLinks ?? []).map((l, i) => (
+                            <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" title={l.title || l.url} aria-label={`เปิดลิงก์ที่สั่งซื้อ ${p.name} ${i + 1}`} className="rounded-md bg-[var(--color-surface-container)] px-2 py-0.5 text-xs font-medium text-[var(--color-primary)] hover:underline">
+                              ลิงก์ {i + 1}
+                            </a>
+                          ))}
                         </div>
                       </Td>
                       <Td className="text-right">
@@ -290,7 +287,8 @@ function ResaleDialog({ product, onClose, onSave, onImagesChanged }: { product: 
   const [ap, setAp] = useState<[string, string]>([toStr(product?.sellApparelMin ?? null), toStr(product?.sellApparelMax ?? null)]);
   const [fs, setFs] = useState<[string, string]>([toStr(product?.sellFasonafMin ?? null), toStr(product?.sellFasonafMax ?? null)]);
   const [note, setNote] = useState(product?.note ?? "");
-  const [links, setLinks] = useState<Record<ResaleBrandKey, string>>({ activewear: product?.productLinks?.activewear ?? "", apparel: product?.productLinks?.apparel ?? "", fasonaf: product?.productLinks?.fasonaf ?? "" });
+  // หนึ่งบรรทัด = หนึ่งลิงก์ที่สั่งซื้อ (ชื่อของลิงก์เดิมจำไว้ตาม URL)
+  const [linksText, setLinksText] = useState((product?.purchaseLinks ?? []).map((l) => l.url).join("\n"));
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
 
@@ -309,8 +307,10 @@ function ResaleDialog({ product, onClose, onSave, onImagesChanged }: { product: 
     const a = pair(aw[0], aw[1]);
     const p = pair(ap[0], ap[1]);
     const f = pair(fs[0], fs[1]);
-    const bad = RESALE_BRANDS.find((b) => links[b.key].trim() && !cleanLinkUrl(links[b.key]));
-    if (bad) return setErr(`ลิงก์สินค้า ${bad.label} ต้องขึ้นต้นด้วย https://`);
+    const lines = linksText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.some((l) => !cleanLinkUrl(l))) return setErr("ลิงก์ที่สั่งซื้อต้องขึ้นต้นด้วย https:// (หนึ่งบรรทัดต่อหนึ่งลิงก์)");
+    const titleOf = new Map((product?.purchaseLinks ?? []).map((l) => [l.url, l.title]));
+    const purchaseLinks = cleanPurchaseLinks(lines.map((url) => ({ url, title: titleOf.get(url) ?? "" })));
     setSaving(true);
     await onSave({
       id: product?.id,
@@ -325,7 +325,7 @@ function ResaleDialog({ product, onClose, onSave, onImagesChanged }: { product: 
       sellFasonafMin: f[0],
       sellFasonafMax: f[1],
       note: note.trim() || null,
-      productLinks: cleanLinks(links),
+      purchaseLinks,
     });
     setSaving(false);
   }
@@ -361,11 +361,9 @@ function ResaleDialog({ product, onClose, onSave, onImagesChanged }: { product: 
         <FormField label="หมายเหตุ" className="sm:col-span-2">
           <Input value={note} onChange={(e) => setNote(e.target.value)} />
         </FormField>
-        {RESALE_BRANDS.map((b) => (
-          <FormField key={b.key} label={`ลิงก์สินค้า ${b.label}`} className="sm:col-span-2">
-            <Input value={links[b.key]} onChange={(e) => setLinks({ ...links, [b.key]: e.target.value })} placeholder="https://shopee.co.th/product/..." aria-label={`ลิงก์สินค้า ${b.label}`} />
-          </FormField>
-        ))}
+        <FormField label="ลิงก์ที่สั่งซื้อ" hint="หนึ่งบรรทัดต่อหนึ่งลิงก์ (ขึ้นต้นด้วย https://)" className="sm:col-span-2">
+          <textarea value={linksText} onChange={(e) => setLinksText(e.target.value)} rows={3} aria-label="ลิงก์ที่สั่งซื้อ" className="w-full rounded-xl border border-[var(--color-outline-variant)] bg-[var(--color-surface)] px-3 py-2 text-sm" />
+        </FormField>
         {product ? (
           <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
             <ImageSlot productId={product.id} kind="company" label="รูปบริษัท" url={product.imageUrl ?? null} onChanged={onImagesChanged} />

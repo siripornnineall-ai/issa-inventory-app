@@ -1,6 +1,6 @@
 import { unzipSync, strFromU8 } from "fflate";
 import * as XLSX from "xlsx";
-import { brandKeyFromShop, type ProductLinks } from "./resaleProducts";
+import type { PurchaseLink } from "./resaleProducts";
 
 // อ่านรูปที่ฝังในไฟล์ Excel สรุปสินค้ารับมาขาย (ชีต "สรุปสินค้า": คอลัมน์ "รูปบริษัท" และ "รูปที่ซื้อจาก Shopee")
 // รูปใน .xlsx ไม่ได้อยู่ในช่อง แต่ลอยอยู่ใน drawing ผูกด้วยตำแหน่ง (แถว/คอลัมน์ที่มุมซ้ายบน) จึงต้องอ่านเองจากไฟล์ zip
@@ -129,55 +129,66 @@ export function extractResaleImages(buffer: ArrayBuffer): ResaleImageRow[] {
   return out;
 }
 
-// ---- ลิงก์สินค้า (ชีต "ราคาหน้าร้าน": หนึ่งแถวต่อรุ่น × ร้าน, ลิงก์อยู่ในเซลล์ "ลิงก์หลักฐาน") ----
-export const RESALE_LINK_SHEET = "ราคาหน้าร้าน";
+// ---- ลิงก์ที่สั่งซื้อมา ----
+// ชีต "สรุปสินค้า" คอลัมน์ "ชื่อสินค้าที่ซื้อจริงจาก Shopee" (หนึ่งรุ่นมีได้หลายชื่อ แยกบรรทัด) จับคู่กับชีต "รายการซื้อ Shopee"
+// ที่ชื่อสินค้าตรงกัน ลิงก์อยู่ในเซลล์ "ออเดอร์ตัวอย่าง" (hyperlink ลิงก์ออเดอร์ที่ซื้อ) ใช้เฉพาะแถวสรุปรายการไม่ซ้ำ (แถวแรกของแต่ละชื่อ)
+export const PURCHASE_SHEET = "รายการซื้อ Shopee";
 
-export interface ResaleLinkRow {
+export interface PurchaseLinkRow {
   name: string;
-  links: ProductLinks;
+  links: PurchaseLink[];
 }
 
-// ลิงก์สินค้าจริงมีรูปแบบ https://shopee.co.th/product/<ร้าน>/<สินค้า> (ลิงก์หน้าร้าน/ไฟล์หลักฐานอื่นไม่ใช่ลิงก์สินค้า ไม่เอา)
-export function isShopeeProductUrl(u: string): boolean {
-  return /^https:\/\/shopee\.co\.th\/product\/\d+\/\d+/i.test(u.trim());
-}
+const normTitle = (t: unknown) => String(t ?? "").replace(/\s+/g, " ").trim().toLowerCase();
 
-export function extractResaleLinks(buffer: ArrayBuffer): ResaleLinkRow[] {
+export function extractPurchaseLinks(buffer: ArrayBuffer): PurchaseLinkRow[] {
   const wb = XLSX.read(new Uint8Array(buffer), { type: "array" });
-  const ws = wb.Sheets[RESALE_LINK_SHEET];
-  if (!ws) throw new Error(`ไม่พบชีต "${RESALE_LINK_SHEET}" ในไฟล์`);
-  const range = XLSX.utils.decode_range(ws["!ref"] ?? "A1");
-  const text = (r: number, c: number) => String(ws[XLSX.utils.encode_cell({ r, c })]?.v ?? "").trim();
-  let headerRow = -1;
-  for (let r = range.s.r; r <= Math.min(range.e.r, range.s.r + 40); r++) {
-    for (let c = range.s.c; c <= range.e.c; c++) {
-      if (text(r, c).includes("ชื่อรุ่นบริษัท")) headerRow = r;
+  const sum = wb.Sheets[RESALE_IMAGE_SHEET];
+  const buy = wb.Sheets[PURCHASE_SHEET];
+  if (!sum) throw new Error(`ไม่พบชีต "${RESALE_IMAGE_SHEET}" ในไฟล์`);
+  if (!buy) throw new Error(`ไม่พบชีต "${PURCHASE_SHEET}" ในไฟล์`);
+
+  const findHeader = (ws: XLSX.WorkSheet, key: string) => {
+    const range = XLSX.utils.decode_range(ws["!ref"] ?? "A1");
+    for (let r = range.s.r; r <= Math.min(range.e.r, range.s.r + 40); r++) {
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        if (String(ws[XLSX.utils.encode_cell({ r, c })]?.v ?? "").includes(key)) return { r, c, range };
+      }
     }
-    if (headerRow >= 0) break;
-  }
-  if (headerRow < 0) throw new Error('ไม่พบหัวคอลัมน์ "ชื่อรุ่นบริษัท"');
-  const col = (key: string) => {
-    for (let c = range.s.c; c <= range.e.c; c++) if (text(headerRow, c).includes(key)) return c;
+    return null;
+  };
+  const colIn = (ws: XLSX.WorkSheet, h: { r: number; range: XLSX.Range }, key: string) => {
+    for (let c = h.range.s.c; c <= h.range.e.c; c++) if (String(ws[XLSX.utils.encode_cell({ r: h.r, c })]?.v ?? "").includes(key)) return c;
     return -1;
   };
-  const nameCol = col("ชื่อรุ่นบริษัท");
-  const shopCol = col("ร้าน Shopee");
-  if (shopCol < 0) throw new Error('ไม่พบคอลัมน์ "ร้าน Shopee"');
-  const byName = new Map<string, ResaleLinkRow>();
-  for (let r = headerRow + 1; r <= range.e.r; r++) {
-    const name = text(r, nameCol);
-    const brand = brandKeyFromShop(text(r, shopCol));
-    if (!name || !brand) continue;
-    // ลิงก์อยู่ในเซลล์ที่มีข้อความ "เปิดสินค้า"/"ดูหลักฐาน" (hyperlink) ไล่ทุกคอลัมน์ในแถวนั้น
-    let url: string | null = null;
-    for (let c = range.s.c; c <= range.e.c && !url; c++) {
-      const target = ws[XLSX.utils.encode_cell({ r, c })]?.l?.Target;
-      if (target && isShopeeProductUrl(target)) url = target.trim();
-    }
-    if (!url) continue;
-    const row = byName.get(name) ?? { name, links: {} };
-    row.links[brand] = url;
-    byName.set(name, row);
+
+  // ชื่อสินค้าที่ซื้อ -> ลิงก์ออเดอร์ (ชื่อซ้ำใช้แถวแรกที่มีลิงก์)
+  const bh = findHeader(buy, "ชื่อสินค้าใน Shopee");
+  if (!bh) throw new Error('ไม่พบหัวคอลัมน์ "ชื่อสินค้าใน Shopee"');
+  const linkCol = colIn(buy, bh, "ออเดอร์ตัวอย่าง");
+  if (linkCol < 0) throw new Error('ไม่พบคอลัมน์ลิงก์ออเดอร์ ("ออเดอร์ตัวอย่าง")');
+  const urlByTitle = new Map<string, string>();
+  for (let r = bh.r + 1; r <= bh.range.e.r; r++) {
+    const title = normTitle(buy[XLSX.utils.encode_cell({ r, c: bh.c })]?.v);
+    const url = buy[XLSX.utils.encode_cell({ r, c: linkCol })]?.l?.Target?.trim();
+    if (title && url && !urlByTitle.has(title)) urlByTitle.set(title, url);
   }
-  return [...byName.values()];
+
+  // รุ่นของบริษัท -> ชื่อสินค้าที่ซื้อจริง (หลายบรรทัด)
+  const sh = findHeader(sum, "ชื่อรุ่นบริษัท");
+  if (!sh) throw new Error('ไม่พบหัวคอลัมน์ "ชื่อรุ่นบริษัท"');
+  const titleCol = colIn(sum, sh, "ชื่อสินค้าที่ซื้อจริง");
+  if (titleCol < 0) throw new Error('ไม่พบคอลัมน์ "ชื่อสินค้าที่ซื้อจริงจาก Shopee"');
+  const out: PurchaseLinkRow[] = [];
+  for (let r = sh.r + 1; r <= sh.range.e.r; r++) {
+    const name = String(sum[XLSX.utils.encode_cell({ r, c: sh.c })]?.v ?? "").trim();
+    if (!name) continue;
+    const links: PurchaseLink[] = [];
+    for (const raw of String(sum[XLSX.utils.encode_cell({ r, c: titleCol })]?.v ?? "").split(/\r?\n/)) {
+      const url = urlByTitle.get(normTitle(raw));
+      if (url && !links.some((l) => l.url === url)) links.push({ title: raw.trim(), url });
+    }
+    if (links.length) out.push({ name, links });
+  }
+  return out;
 }

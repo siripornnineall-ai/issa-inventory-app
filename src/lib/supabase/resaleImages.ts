@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ResaleProduct } from "@/lib/utils/resaleProducts";
-import type { ResaleImageRow, ResaleLinkRow } from "@/lib/utils/resaleImageImport";
+import type { ResaleImageRow, PurchaseLinkRow } from "@/lib/utils/resaleImageImport";
 
 // รูปสินค้ารับมาขาย: ไฟล์เก็บใน bucket product-images (path ขึ้นต้น resale/) เก็บแค่ URL ในตาราง resale_products
 
@@ -92,8 +92,8 @@ export interface LinkImportResult {
   failed: string[];
 }
 
-// ผูกลิงก์สินค้ากับสินค้าตามชื่อรุ่น: ลิงก์ของร้านนั้นในไฟล์ทับค่าเดิม ร้านที่ไม่มีในไฟล์คงค่าเดิม
-export async function importResaleLinks(supabase: SupabaseClient, products: ResaleProduct[], rows: ResaleLinkRow[]): Promise<LinkImportResult> {
+// เติมลิงก์ที่สั่งซื้อตามชื่อรุ่น: ลิงก์ใหม่ในไฟล์ต่อท้ายของเดิม (ซ้ำลิงก์ไม่เพิ่ม) ลิงก์ที่ใส่เองไม่ถูกลบ
+export async function importPurchaseLinks(supabase: SupabaseClient, products: ResaleProduct[], rows: PurchaseLinkRow[]): Promise<LinkImportResult> {
   const byName = new Map(products.map((p) => [norm(p.name), p]));
   const result: LinkImportResult = { updated: 0, unchanged: 0, notFound: [], failed: [] };
   for (const r of rows) {
@@ -102,12 +102,14 @@ export async function importResaleLinks(supabase: SupabaseClient, products: Resa
       result.notFound.push(r.name);
       continue;
     }
-    const merged = { ...(p.productLinks ?? {}), ...r.links };
-    if (JSON.stringify(merged) === JSON.stringify(p.productLinks ?? {})) {
+    const have = p.purchaseLinks ?? [];
+    const known = new Set(have.map((l) => l.url));
+    const add = r.links.filter((l) => !known.has(l.url));
+    if (add.length === 0) {
       result.unchanged++;
       continue;
     }
-    const res = await supabase.from("resale_products").update({ product_links: merged }).eq("id", p.id);
+    const res = await supabase.from("resale_products").update({ purchase_links: [...have, ...add] }).eq("id", p.id);
     if (res.error) result.failed.push(p.name);
     else result.updated++;
   }
