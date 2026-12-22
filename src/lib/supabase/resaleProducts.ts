@@ -1,9 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ResaleProduct } from "@/lib/utils/resaleProducts";
+import { cleanLinks, type ResaleProduct } from "@/lib/utils/resaleProducts";
 
 // สินค้ารับมาขาย (ตาราง resale_products ของ migration 0053) อ่าน/เขียนตรง ไม่ผ่าน state ของแอป ไม่แตะสต็อก
 
-const COLS = "id, name, buy_min, buy_max, buy_unit, sell_activewear_min, sell_activewear_max, sell_apparel_min, sell_apparel_max, sell_fasonaf_min, sell_fasonaf_max, note, image_url, shopee_image_url";
+const COLS = "id, name, buy_min, buy_max, buy_unit, sell_activewear_min, sell_activewear_max, sell_apparel_min, sell_apparel_max, sell_fasonaf_min, sell_fasonaf_max, note, image_url, shopee_image_url, product_links";
 
 type Row = Record<string, unknown>;
 const num = (v: unknown): number | null => (v === null || v === undefined || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : null);
@@ -24,11 +24,12 @@ function fromRow(r: Row): ResaleProduct {
     note: (r.note as string | null) ?? null,
     imageUrl: (r.image_url as string | null) ?? null,
     shopeeImageUrl: (r.shopee_image_url as string | null) ?? null,
+    productLinks: cleanLinks(r.product_links),
   };
 }
 
 // รูปไม่อยู่ในฟอร์มแก้ไข (อัปโหลดแยกใน resaleImages.ts) บันทึกฟอร์มจึงไม่แตะรูป
-export type ResaleInput = Omit<ResaleProduct, "id" | "imageUrl" | "shopeeImageUrl"> & { id?: string };
+export type ResaleInput = Omit<ResaleProduct, "id" | "imageUrl" | "shopeeImageUrl" | "productLinks"> & { productLinks?: ResaleProduct["productLinks"] } & { id?: string };
 
 // ดึงทีละหน้า 1,000 แถว เพราะ PostgREST ตอบสูงสุดเท่านั้นต่อคำขอ
 export async function loadResaleProducts(supabase: SupabaseClient): Promise<ResaleProduct[]> {
@@ -62,6 +63,7 @@ export async function saveResaleProduct(supabase: SupabaseClient, p: ResaleInput
     sell_fasonaf_min: p.sellFasonafMin,
     sell_fasonaf_max: p.sellFasonafMax,
     note: p.note,
+    ...(p.productLinks ? { product_links: cleanLinks(p.productLinks) } : {}),
     updated_at: new Date().toISOString(),
     updated_by_name: userName,
   };

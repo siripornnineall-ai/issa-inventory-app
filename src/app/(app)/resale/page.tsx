@@ -13,11 +13,11 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { useCan, useCurrentUser } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/client";
 import { deleteResaleProduct, loadResaleProducts, saveResaleProduct, type ResaleInput } from "@/lib/supabase/resaleProducts";
-import { clearResaleImage, importResaleImages, uploadResaleImageFile, type ResaleImageKind } from "@/lib/supabase/resaleImages";
-import { extractResaleImages } from "@/lib/utils/resaleImageImport";
+import { clearResaleImage, importResaleImages, importResaleLinks, uploadResaleImageFile, type ResaleImageKind } from "@/lib/supabase/resaleImages";
+import { extractResaleImages, extractResaleLinks } from "@/lib/utils/resaleImageImport";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { toastError, toastSuccess } from "@/lib/toast";
-import { RESALE_BRANDS, conservativeProfit, filterResale, formatRange, sellRange, type ResaleBrandKey, type ResaleProduct } from "@/lib/utils/resaleProducts";
+import { RESALE_BRANDS, cleanLinkUrl, cleanLinks, conservativeProfit, filterResale, formatRange, sellRange, type ResaleBrandKey, type ResaleProduct } from "@/lib/utils/resaleProducts";
 
 type SortKey = "name" | "buy" | "profit";
 
@@ -89,14 +89,24 @@ export default function ResalePage() {
   async function onImportFile(file: File) {
     try {
       setImporting("กำลังอ่านรูปจากไฟล์...");
-      const rows = extractResaleImages(await file.arrayBuffer());
+      const buf = await file.arrayBuffer();
+      const rows = extractResaleImages(buf);
       const r = await importResaleImages(createClient(), items, rows, {
         overwrite: false,
         onProgress: (d, t) => setImporting(`กำลังอัปโหลดรูป ${d}/${t}`),
       });
+      // ลิงก์สินค้าอยู่อีกชีตของไฟล์เดียวกัน (ไม่มีชีตนี้ก็ข้าม ไม่ให้ล้มทั้งงาน)
+      let linkMsg = "";
+      try {
+        setImporting("กำลังใส่ลิงก์สินค้า...");
+        const lr = await importResaleLinks(createClient(), items, extractResaleLinks(buf));
+        linkMsg = ` · ลิงก์สินค้า ${lr.updated} รุ่น${lr.failed.length ? ` (ไม่สำเร็จ ${lr.failed.length})` : ""}`;
+      } catch {
+        linkMsg = " · ไม่พบชีตลิงก์สินค้า";
+      }
       await reload();
       const extra = [r.skippedHasImage ? `ข้าม ${r.skippedHasImage} รูปที่มีอยู่แล้ว` : "", r.notFound.length ? `ไม่พบชื่อในระบบ ${r.notFound.length} รายการ` : "", r.failed.length ? `ไม่สำเร็จ ${r.failed.length} รูป` : ""].filter(Boolean).join(" · ");
-      (r.failed.length ? toastError : toastSuccess)(`อัปโหลดรูปแล้ว ${r.uploaded} รูป${extra ? " · " + extra : ""}`);
+      (r.failed.length ? toastError : toastSuccess)(`อัปโหลดรูปแล้ว ${r.uploaded} รูป${extra ? " · " + extra : ""}${linkMsg}`);
     } catch (e) {
       toastError(e instanceof Error ? e.message : "นำเข้ารูปไม่สำเร็จ");
     } finally {
@@ -182,6 +192,7 @@ export default function ResalePage() {
                         ขาย {b.label}
                       </Th>
                     ))}
+                    <Th>ลิงก์สินค้า</Th>
                     <Th className="text-right" title="ราคาขายต่ำสุดที่ตั้งไว้ ลบราคาซื้อสูงสุด">
                       กำไร/ชิ้น (ประมาณ)
                     </Th>
@@ -216,6 +227,18 @@ export default function ResalePage() {
                           </Td>
                         );
                       })}
+                      <Td>
+                        <div className="flex flex-wrap gap-1">
+                          {RESALE_BRANDS.map((b) => {
+                            const u = p.productLinks?.[b.key];
+                            return u ? (
+                              <a key={b.key} href={u} target="_blank" rel="noopener noreferrer" aria-label={`เปิดลิงก์ ${p.name} ${b.label}`} className="rounded-md bg-[var(--color-surface-container)] px-2 py-0.5 text-xs font-medium text-[var(--color-primary)] hover:underline">
+                                {b.label.replace("ISSA ", "")}
+                              </a>
+                            ) : null;
+                          })}
+                        </div>
+                      </Td>
                       <Td className="text-right">
                         <ProfitCell p={p} />
                       </Td>
@@ -267,6 +290,7 @@ function ResaleDialog({ product, onClose, onSave, onImagesChanged }: { product: 
   const [ap, setAp] = useState<[string, string]>([toStr(product?.sellApparelMin ?? null), toStr(product?.sellApparelMax ?? null)]);
   const [fs, setFs] = useState<[string, string]>([toStr(product?.sellFasonafMin ?? null), toStr(product?.sellFasonafMax ?? null)]);
   const [note, setNote] = useState(product?.note ?? "");
+  const [links, setLinks] = useState<Record<ResaleBrandKey, string>>({ activewear: product?.productLinks?.activewear ?? "", apparel: product?.productLinks?.apparel ?? "", fasonaf: product?.productLinks?.fasonaf ?? "" });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
 
@@ -285,6 +309,8 @@ function ResaleDialog({ product, onClose, onSave, onImagesChanged }: { product: 
     const a = pair(aw[0], aw[1]);
     const p = pair(ap[0], ap[1]);
     const f = pair(fs[0], fs[1]);
+    const bad = RESALE_BRANDS.find((b) => links[b.key].trim() && !cleanLinkUrl(links[b.key]));
+    if (bad) return setErr(`ลิงก์สินค้า ${bad.label} ต้องขึ้นต้นด้วย https://`);
     setSaving(true);
     await onSave({
       id: product?.id,
@@ -299,6 +325,7 @@ function ResaleDialog({ product, onClose, onSave, onImagesChanged }: { product: 
       sellFasonafMin: f[0],
       sellFasonafMax: f[1],
       note: note.trim() || null,
+      productLinks: cleanLinks(links),
     });
     setSaving(false);
   }
@@ -334,6 +361,11 @@ function ResaleDialog({ product, onClose, onSave, onImagesChanged }: { product: 
         <FormField label="หมายเหตุ" className="sm:col-span-2">
           <Input value={note} onChange={(e) => setNote(e.target.value)} />
         </FormField>
+        {RESALE_BRANDS.map((b) => (
+          <FormField key={b.key} label={`ลิงก์สินค้า ${b.label}`} className="sm:col-span-2">
+            <Input value={links[b.key]} onChange={(e) => setLinks({ ...links, [b.key]: e.target.value })} placeholder="https://shopee.co.th/product/..." aria-label={`ลิงก์สินค้า ${b.label}`} />
+          </FormField>
+        ))}
         {product ? (
           <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
             <ImageSlot productId={product.id} kind="company" label="รูปบริษัท" url={product.imageUrl ?? null} onChanged={onImagesChanged} />

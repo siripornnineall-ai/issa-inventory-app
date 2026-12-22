@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ResaleProduct } from "@/lib/utils/resaleProducts";
-import type { ResaleImageRow } from "@/lib/utils/resaleImageImport";
+import type { ResaleImageRow, ResaleLinkRow } from "@/lib/utils/resaleImageImport";
 
 // รูปสินค้ารับมาขาย: ไฟล์เก็บใน bucket product-images (path ขึ้นต้น resale/) เก็บแค่ URL ในตาราง resale_products
 
@@ -82,5 +82,34 @@ export async function importResaleImages(
     }
   }
   await Promise.all([worker(), worker(), worker(), worker()]);
+  return result;
+}
+
+export interface LinkImportResult {
+  updated: number;
+  unchanged: number;
+  notFound: string[];
+  failed: string[];
+}
+
+// ผูกลิงก์สินค้ากับสินค้าตามชื่อรุ่น: ลิงก์ของร้านนั้นในไฟล์ทับค่าเดิม ร้านที่ไม่มีในไฟล์คงค่าเดิม
+export async function importResaleLinks(supabase: SupabaseClient, products: ResaleProduct[], rows: ResaleLinkRow[]): Promise<LinkImportResult> {
+  const byName = new Map(products.map((p) => [norm(p.name), p]));
+  const result: LinkImportResult = { updated: 0, unchanged: 0, notFound: [], failed: [] };
+  for (const r of rows) {
+    const p = byName.get(norm(r.name));
+    if (!p) {
+      result.notFound.push(r.name);
+      continue;
+    }
+    const merged = { ...(p.productLinks ?? {}), ...r.links };
+    if (JSON.stringify(merged) === JSON.stringify(p.productLinks ?? {})) {
+      result.unchanged++;
+      continue;
+    }
+    const res = await supabase.from("resale_products").update({ product_links: merged }).eq("id", p.id);
+    if (res.error) result.failed.push(p.name);
+    else result.updated++;
+  }
   return result;
 }
