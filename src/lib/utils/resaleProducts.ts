@@ -88,3 +88,8 @@ export function cleanPurchaseLinks(raw: unknown): PurchaseLink[] {
   }
   return out;
 }
+
+// ลิงก์ค้นหาใน Shopee จากชื่อสินค้า (ใครกดก็เปิดได้ ไม่ต้องล็อกอินบัญชีที่สั่ง)
+export function shopeeSearchUrl(keyword: string): string {
+  return `https://shopee.co.th/search?keyword=${encodeURIComponent(keyword.replace(/\s+/g, " ").trim().slice(0, 120))}`;
+}

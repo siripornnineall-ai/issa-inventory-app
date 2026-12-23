@@ -25,3 +25,10 @@ describe("ลิงก์ที่สั่งซื้อ", () => {
     expect(cleanPurchaseLinks({})).toEqual([]);
   });
 });
+
+import { shopeeSearchUrl } from "./resaleProducts";
+describe("ลิงก์ค้นหา Shopee", () => {
+  it("เข้ารหัสชื่อและตัดช่องว่างซ้ำ", () => {
+    expect(shopeeSearchUrl("  เสื้อ  A&B ")).toBe("https://shopee.co.th/search?keyword=" + encodeURIComponent("เสื้อ A&B"));
+  });
+});

@@ -17,7 +17,7 @@ import { clearResaleImage, importResaleImages, importPurchaseLinks, uploadResale
 import { extractResaleImages, extractPurchaseLinks } from "@/lib/utils/resaleImageImport";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { toastError, toastSuccess } from "@/lib/toast";
-import { RESALE_BRANDS, cleanLinkUrl, cleanPurchaseLinks, conservativeProfit, filterResale, formatRange, sellRange, type ResaleBrandKey, type ResaleProduct } from "@/lib/utils/resaleProducts";
+import { RESALE_BRANDS, cleanLinkUrl, cleanPurchaseLinks, conservativeProfit, shopeeSearchUrl, filterResale, formatRange, sellRange, type ResaleBrandKey, type ResaleProduct } from "@/lib/utils/resaleProducts";
 
 type SortKey = "name" | "buy" | "profit";
 
@@ -229,6 +229,9 @@ export default function ResalePage() {
                       })}
                       <Td>
                         <div className="flex flex-wrap gap-1">
+                          <a href={shopeeSearchUrl(p.purchaseLinks?.find((l) => l.title)?.title || p.name)} target="_blank" rel="noopener noreferrer" aria-label={`ค้นหาใน Shopee ${p.name}`} className="rounded-md bg-[var(--color-primary)] px-2 py-0.5 text-xs font-medium text-[var(--color-on-primary)] hover:opacity-90">
+                            ค้นหาใน Shopee
+                          </a>
                           {(p.purchaseLinks ?? []).map((l, i) => (
                             <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer" title={l.title || l.url} aria-label={`เปิดลิงก์ที่สั่งซื้อ ${p.name} ${i + 1}`} className="rounded-md bg-[var(--color-surface-container)] px-2 py-0.5 text-xs font-medium text-[var(--color-primary)] hover:underline">
                               ลิงก์ {i + 1}
