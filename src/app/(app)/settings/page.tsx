@@ -23,6 +23,7 @@ import { BrandSlidesCard } from "@/components/settings/BrandSlidesCard";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { StockAuditCard } from "@/components/settings/StockAuditCard";
 import { NightlyCheckCard } from "@/components/settings/NightlyCheckCard";
+import { LineSettingsCard } from "@/components/settings/LineSettingsCard";
 import { BrandColorsCard } from "@/components/settings/BrandColorsCard";
 import { useStore, useActions } from "@/lib/store";
 import { toastError, toastSuccess } from "@/lib/toast";
@@ -279,6 +280,10 @@ export default function SettingsPage() {
 
         <RequireAccess perm="master.write">
           <NightlyCheckCard />
+        </RequireAccess>
+
+        <RequireAccess perm="settings.write">
+          <LineSettingsCard />
         </RequireAccess>
 
         <RequireAccess perm="master.write">

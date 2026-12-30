@@ -51,14 +51,11 @@ export function buildMessage(rows: CutAlert[], date: Date, appUrl: string): stri
 
   let text = head;
   let shown = 0;
-  let lines = 0;
   for (const b of blocks) {
     if ((text + "\n" + b + foot).length > MAX_TEXT) break;
     text += "\n" + b;
-    lines += 1;
     if (b.startsWith("• ")) shown += 1;
   }
-  void lines;
   if (shown < rows.length) text += `\n…และอีก ${rows.length - shown} รายการ`;
   return text + foot;
 }
