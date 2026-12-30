@@ -25,3 +25,18 @@ describe("ข้อความแจ้งเตือนต้องตัด�
     expect(thaiDate(new Date("2026-12-30T18:00:00Z"))).toBe("31 ธ.ค. 2026");
   });
 });
+
+import { buildFlex } from "./format";
+
+describe("การ์ดตาราง (Flex)", () => {
+  it("ไม่มีรายการ = null", () => {
+    expect(buildFlex([], new Date(), "https://x")).toBeNull();
+  });
+  it("หนึ่งการ์ดต่อรุ่น มีแถวตามจำนวนรายการ", () => {
+    const f = buildFlex([row({}), row({ size: "L" }), row({ product_name: "Wendy Mid", shape: "ทรงขากระบอกกลาง", level: "urgent" })], new Date("2026-12-30T01:00:00Z"), "https://app")!;
+    const c = f.contents as { contents: { body: { contents: unknown[] } }[] };
+    expect(c.contents).toHaveLength(2);
+    expect(c.contents[0].body.contents).toHaveLength(2 + 2); // หัวตาราง + เส้น + 2 แถว
+    expect(f.altText).toContain("ด่วนทันที 2 · ด่วน 1");
+  });
+});

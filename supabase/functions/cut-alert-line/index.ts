@@ -5,7 +5,7 @@
 // ค่า LINE (token / channel secret / ID ปลายทาง) ผู้ดูแลกรอกในหน้าตั้งค่าของแอป เก็บใน Vault (migration 0059) หรือจะตั้งเป็น secret ของฟังก์ชัน LINE_CHANNEL_ACCESS_TOKEN / LINE_CHANNEL_SECRET / LINE_TO ก็ได้ (ใช้ตัวนี้ก่อน) กุญแจเรียกจากตั้งเวลาอยู่ใน Vault ไม่ต้องตั้งเอง
 // deploy ด้วย verify_jwt = false และต้องส่งไฟล์ index.ts กับ format.ts พร้อมกัน
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { buildMessage, type CutAlert } from "./format.ts";
+import { buildFlex, buildMessage, type CutAlert } from "./format.ts";
 
 const APP_URL = "https://issa-inventory-app.vercel.app/cut-more";
 const LINE_API = "https://api.line.me/v2/bot/message";
@@ -61,9 +61,14 @@ Deno.serve(async (req) => {
 
   const { data, error } = await supabase.rpc("cut_alerts");
   if (error) return json({ sent: false, error: error.message }, 500);
-  const text = buildMessage((data ?? []) as CutAlert[], new Date(), APP_URL);
-  if (!text) return json({ sent: false, skipped: "ไม่มีรายการที่ต้องตัดเพิ่ม", count: 0 });
-  const res = await linePost("push", token, { to, messages: [{ type: "text", text }] });
+  const flex = buildFlex((data ?? []) as CutAlert[], new Date(), APP_URL);
+  if (!flex) return json({ sent: false, skipped: "ไม่มีรายการที่ต้องตัดเพิ่ม", count: 0 });
+  let res = await linePost("push", token, { to, messages: [{ type: "flex", altText: flex.altText, contents: flex.contents }] });
+  // ถ้า LINE ปฏิเสธการ์ด ถอยไปส่งเป็นข้อความธรรมดาแทน (กันวันที่ไม่มีแจ้งเตือน)
+  if (!res.ok) {
+    const text = buildMessage((data ?? []) as CutAlert[], new Date(), APP_URL);
+    if (text) res = await linePost("push", token, { to, messages: [{ type: "text", text }] });
+  }
   if (!res.ok) return json({ sent: false, error: `LINE ${res.status}: ${res.text}` }, 502);
   return json({ sent: true, count: (data ?? []).length });
 });
