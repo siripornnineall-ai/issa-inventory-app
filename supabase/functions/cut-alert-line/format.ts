@@ -61,74 +61,113 @@ export function buildMessage(rows: CutAlert[], date: Date, appUrl: string): stri
 }
 
 // ---- Flex Message: การ์ดตารางแยกตามรุ่น (เลื่อนซ้าย-ขวา) ----
-const RED = "#C62828";
-const ORANGE = "#EF6C00";
+const RED = "#B71C1C";
 const GREY = "#9E9E9E";
+const SIZE_ORDER = ["S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "6XL", "7XL", "8XL", "9XL"];
+
+export function compareSizes(a: string, b: string): number {
+  const ia = SIZE_ORDER.indexOf(a.toUpperCase());
+  const ib = SIZE_ORDER.indexOf(b.toUpperCase());
+  const ra = ia === -1 ? SIZE_ORDER.length : ia;
+  const rb = ib === -1 ? SIZE_ORDER.length : ib;
+  return ra !== rb ? ra - rb : a.localeCompare(b);
+}
 
 type FlexNode = Record<string, unknown>;
 
-function cell(text: string, flex: number, opts: { bold?: boolean; color?: string; align?: "start" | "end" | "center"; size?: string } = {}): FlexNode {
-  return { type: "text", text, flex, size: opts.size ?? "sm", weight: opts.bold ? "bold" : "regular", color: opts.color ?? "#333333", align: opts.align ?? "end", gravity: "center" };
+function cell(text: string, flex: number, opts: { bold?: boolean; color?: string; bg?: string; align?: "start" | "center"; size?: string } = {}): FlexNode {
+  const t: FlexNode = { type: "text", text, size: opts.size ?? "xxs", weight: opts.bold ? "bold" : "regular", color: opts.color ?? "#333333", align: opts.align ?? "center", gravity: "center", wrap: false };
+  return { type: "box", layout: "vertical", flex, justifyContent: "center", paddingTop: "6px", paddingBottom: "6px", ...(opts.bg ? { backgroundColor: opts.bg } : {}), contents: [t] };
 }
 
-function row(r: CutAlert): FlexNode {
-  const cut = r.suggest_cut > 0;
-  return {
-    type: "box",
-    layout: "horizontal",
-    paddingTop: "6px",
-    paddingBottom: "6px",
-    contents: [
-      cell("●", 1, { color: r.level === "now" ? RED : ORANGE, align: "start" }),
-      cell(`${r.color} ${r.size}`, 7, { align: "start" }),
-      cell(String(r.stock), 2),
-      cell(String(Math.round(Number(r.demand))), 2),
-      cell(String(r.suggest_cut), 2, { bold: cut, color: cut ? RED : GREY }),
-    ],
-  };
+export interface ModelMatrix {
+  name: string;
+  sizes: string[];
+  colors: { color: string; cells: Map<string, CutAlert>; total: number }[];
+  sizeTotals: Map<string, number>;
+  total: number;
+  count: number;
 }
 
-function headRow(): FlexNode {
-  const h = (t: string, f: number, a: "start" | "end" = "end") => cell(t, f, { color: GREY, size: "xs", align: a });
-  return { type: "box", layout: "horizontal", contents: [h("", 1, "start"), h("สี / ไซซ์", 7, "start"), h("คลัง", 2), h("ขาย/ด.", 2), h("ควรตัด", 2)] };
-}
-
-// การ์ดต่อรุ่น: รุ่นที่มีด่วนทันทีขึ้นก่อน (ลำดับตามที่ cut_alerts() เรียงมา)
-export function buildFlex(rows: CutAlert[], date: Date, appUrl: string): { altText: string; contents: FlexNode } | null {
-  if (rows.length === 0) return null;
-  const models: string[] = [];
+// จัดรายการเป็นตารางสี × ไซซ์ต่อรุ่น (ช่องที่ไม่เข้าเกณฑ์ว่าง)
+export function modelMatrices(rows: CutAlert[]): ModelMatrix[] {
+  const order: string[] = [];
   const byModel = new Map<string, CutAlert[]>();
   for (const r of rows) {
     const key = `${r.product_name}${r.shape ? ` ${r.shape}` : ""}`;
     if (!byModel.has(key)) {
       byModel.set(key, []);
-      models.push(key);
+      order.push(key);
     }
     byModel.get(key)!.push(r);
   }
+  return order.map((name) => {
+    const list = byModel.get(name)!;
+    const sizes = Array.from(new Set(list.map((r) => r.size))).sort(compareSizes);
+    const colors = Array.from(new Set(list.map((r) => r.color))).map((color) => {
+      const cells = new Map<string, CutAlert>();
+      for (const r of list.filter((x) => x.color === color)) cells.set(r.size, r);
+      return { color, cells, total: Array.from(cells.values()).reduce((a, r) => a + r.suggest_cut, 0) };
+    });
+    const sizeTotals = new Map(sizes.map((sz) => [sz, colors.reduce((a, c) => a + (c.cells.get(sz)?.suggest_cut ?? 0), 0)]));
+    return { name, sizes, colors, sizeTotals, total: colors.reduce((a, c) => a + c.total, 0), count: list.length };
+  });
+}
+
+// การ์ดตารางสี × ไซซ์ต่อรุ่น (เลื่อนซ้าย-ขวา) ช่อง = ควรตัด พื้นแดง = ด่วนทันที พื้นเหลือง = ด่วน
+export function buildFlex(rows: CutAlert[], date: Date, appUrl: string): { altText: string; contents: FlexNode } | null {
+  if (rows.length === 0) return null;
   const now = rows.filter((r) => r.level === "now").length;
   const urgent = rows.length - now;
-  const bubbles = models.slice(0, 12).map((m) => {
-    const list = byModel.get(m)!;
+  const bubbles = modelMatrices(rows).slice(0, 12).map((m) => {
+    const head: FlexNode = {
+      type: "box",
+      layout: "horizontal",
+      contents: [cell("สี", 4, { color: GREY, align: "start" }), ...m.sizes.map((sz) => cell(sz, 2, { color: GREY, bold: true })), cell("รวม", 2, { color: GREY, bold: true })],
+    };
+    const body = m.colors.map((c): FlexNode => ({
+      type: "box",
+      layout: "horizontal",
+      margin: "xs",
+      contents: [
+        cell(c.color, 4, { align: "start", size: "xs" }),
+        ...m.sizes.map((sz) => {
+          const r = c.cells.get(sz);
+          if (!r) return cell("–", 2, { color: "#CFCFCF" });
+          return cell(String(r.suggest_cut), 2, { bold: r.suggest_cut > 0, color: r.suggest_cut > 0 ? RED : GREY, bg: r.level === "now" ? "#F8D7DA" : "#FFF2CC", size: "xs" });
+        }),
+        cell(String(c.total), 2, { bold: true, size: "xs" }),
+      ],
+    }));
+    const total: FlexNode = {
+      type: "box",
+      layout: "horizontal",
+      margin: "sm",
+      backgroundColor: "#F1F3F4",
+      contents: [cell("รวม", 4, { align: "start", bold: true, size: "xs" }), ...m.sizes.map((sz) => cell(String(m.sizeTotals.get(sz) ?? 0), 2, { bold: true, size: "xs" })), cell(String(m.total), 2, { bold: true, size: "xs" })],
+    };
     return {
       type: "bubble",
-      size: "mega",
+      size: m.sizes.length > 8 ? "giga" : m.sizes.length > 5 ? "kilo" : "micro",
       header: {
         type: "box",
         layout: "vertical",
         backgroundColor: "#00695C",
         paddingAll: "12px",
         contents: [
-          { type: "text", text: m, color: "#FFFFFF", weight: "bold", size: "md", wrap: true },
-          { type: "text", text: `ต้องตัดเพิ่ม · ${thaiDate(date)}`, color: "#B2DFDB", size: "xs" },
+          { type: "text", text: m.name, color: "#FFFFFF", weight: "bold", size: "md", wrap: true },
+          { type: "text", text: `ต้องตัดเพิ่ม · ${thaiDate(date)} · ควรตัดรวม ${m.total} ตัว`, color: "#B2DFDB", size: "xs", wrap: true },
         ],
       },
-      body: { type: "box", layout: "vertical", spacing: "none", paddingAll: "12px", contents: [headRow(), { type: "separator", margin: "sm" }, ...list.slice(0, 40).map(row)] },
+      body: { type: "box", layout: "vertical", paddingAll: "8px", contents: [head, { type: "separator", margin: "xs" }, ...body, total] },
       footer: {
         type: "box",
         layout: "vertical",
         paddingAll: "8px",
-        contents: [{ type: "text", text: `${list.length} รายการ · ● ด่วนทันที(≤10) ● ด่วน(≤20)`, size: "xxs", color: GREY, wrap: true }, { type: "text", text: "ดูทั้งหมดในแอป", size: "xs", color: "#00695C", action: { type: "uri", label: "ดูทั้งหมด", uri: appUrl }, margin: "sm" }],
+        contents: [
+          { type: "text", text: "ตัวเลข = ควรตัด · พื้นแดง = ด่วนทันที (คลัง≤10) · พื้นเหลือง = ด่วน (≤20)", size: "xxs", color: GREY, wrap: true },
+          { type: "text", text: "ดูคลังและรายละเอียดในแอป", size: "xs", color: "#00695C", action: { type: "uri", label: "ดูทั้งหมด", uri: appUrl }, margin: "sm" },
+        ],
       },
     };
   });

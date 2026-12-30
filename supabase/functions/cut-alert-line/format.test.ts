@@ -26,17 +26,24 @@ describe("ข้อความแจ้งเตือนต้องตัด�
   });
 });
 
-import { buildFlex } from "./format";
+import { buildFlex, modelMatrices } from "./format";
 
 describe("การ์ดตาราง (Flex)", () => {
   it("ไม่มีรายการ = null", () => {
     expect(buildFlex([], new Date(), "https://x")).toBeNull();
   });
-  it("หนึ่งการ์ดต่อรุ่น มีแถวตามจำนวนรายการ", () => {
-    const f = buildFlex([row({}), row({ size: "L" }), row({ product_name: "Wendy Mid", shape: "ทรงขากระบอกกลาง", level: "urgent" })], new Date("2026-12-30T01:00:00Z"), "https://app")!;
+  it("หนึ่งการ์ดต่อรุ่น เป็นตารางสี × ไซซ์ มีหัว แถวสี และแถวรวม", () => {
+    const f = buildFlex([row({ size: "L" }), row({ size: "S", suggest_cut: 11 }), row({ color: "ขาว", size: "S", suggest_cut: 2 }), row({ product_name: "Wendy Mid", shape: "ทรงขากระบอกกลาง", level: "urgent" })], new Date("2026-12-30T01:00:00Z"), "https://app")!;
     const c = f.contents as { contents: { body: { contents: unknown[] } }[] };
     expect(c.contents).toHaveLength(2);
-    expect(c.contents[0].body.contents).toHaveLength(2 + 2); // หัวตาราง + เส้น + 2 แถว
-    expect(f.altText).toContain("ด่วนทันที 2 · ด่วน 1");
+    expect(c.contents[0].body.contents).toHaveLength(1 + 1 + 2 + 1); // หัว เส้น 2 สี แถวรวม
+    expect(f.altText).toContain("ด่วนทันที 3 · ด่วน 1");
+  });
+  it("รวมต่อสี/ต่อไซซ์ และเรียงไซซ์ตามขนาดจริง", () => {
+    const [m] = modelMatrices([row({ size: "XL", suggest_cut: 1 }), row({ size: "S", suggest_cut: 11 }), row({ size: "2XL", suggest_cut: 4 }), row({ color: "ขาว", size: "S", suggest_cut: 2 })]);
+    expect(m.sizes).toEqual(["S", "XL", "2XL"]);
+    expect(m.colors.map((c) => [c.color, c.total])).toEqual([["ดำ", 16], ["ขาว", 2]]);
+    expect(m.sizeTotals.get("S")).toBe(13);
+    expect(m.total).toBe(18);
   });
 });
