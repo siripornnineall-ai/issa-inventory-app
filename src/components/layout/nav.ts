@@ -35,6 +35,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/transfer", label: "โอนย้ายสต็อก", icon: "ArrowLeftRight", perm: "stock.transfer" },
       { href: "/stock-count", label: "นับสต็อก", icon: "ClipboardList", perm: "stock.adjust" },
       { href: "/low-stock", label: "สินค้าใกล้หมด", icon: "AlertTriangle" },
+      { href: "/cut-more", label: "ต้องตัดเพิ่ม", icon: "Scissors" },
     ],
   },
   {
