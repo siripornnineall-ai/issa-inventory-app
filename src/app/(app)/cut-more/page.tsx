@@ -26,7 +26,7 @@ export default function CutMorePage() {
 
   return (
     <>
-      <Header title="ต้องตัดเพิ่ม" description={`รุ่นหลัก 3 รุ่นที่คลังใกล้หมดและไม่มีชิ้นตัดรอเย็บอยู่ (ด่วนทันที ≤ ${CUT_ALERT_RULES.now} ชิ้น · ด่วน ≤ ${CUT_ALERT_RULES.urgent} ชิ้น)`} />
+      <Header title="ต้องตัดเพิ่ม" description={`รุ่นหลัก 3 รุ่นที่สต็อกใกล้หมดและไม่มีชิ้นตัดรอเย็บอยู่ (ด่วนทันที ≤ ${CUT_ALERT_RULES.now} ชิ้น · ด่วน ≤ ${CUT_ALERT_RULES.urgent} ชิ้น)`} />
       <PageContainer>
         <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="กรองระดับ">
           {([["", `ทั้งหมด ${all.length}`], ["now", `ด่วนทันที ${nowCount}`], ["urgent", `ด่วน ${all.length - nowCount}`]] as const).map(([k, label]) => (
@@ -75,9 +75,9 @@ export default function CutMorePage() {
                                 const cell = c.cells[sz];
                                 if (!cell) return <td key={sz} className="px-1 py-1 text-center text-[var(--color-on-surface-variant)]/40">–</td>;
                                 return (
-                                  <td key={sz} title={`${LEVEL_LABEL[cell.level]} · คลัง ${cell.stock} · ขาย ${Math.round(cell.demand)}/เดือน`} className={`px-0.5 py-1 text-center leading-tight ${cell.level === "now" ? "bg-[#F8D7DA]" : "bg-[#FFF2CC]"}`}>
+                                  <td key={sz} title={`${LEVEL_LABEL[cell.level]} · สต็อก ${cell.stock} · ขาย ${Math.round(cell.demand)}/เดือน`} className={`px-0.5 py-1 text-center leading-tight ${cell.level === "now" ? "bg-[#F8D7DA]" : "bg-[#FFF2CC]"}`}>
                                     <div className={`font-semibold ${cell.suggestCut > 0 ? "text-[#B71C1C]" : "text-[var(--color-on-surface-variant)]"}`}>{formatNumber(cell.suggestCut)}</div>
-                                    <div className="text-[10px] text-[var(--color-on-surface-variant)]">คลัง {formatNumber(cell.stock)}</div>
+                                    <div className="text-[10px] text-[var(--color-on-surface-variant)]">สต็อก {formatNumber(cell.stock)}</div>
                                   </td>
                                 );
                               })}
@@ -103,7 +103,7 @@ export default function CutMorePage() {
           </CardContent>
         </Card>
         <p className="mt-3 text-xs text-[var(--color-on-surface-variant)]">
-          ตัวเลขในช่อง = ควรตัด (ยอดขายต่อเดือน − สต็อกคลัง ให้พอขายหนึ่งเดือน) ตัวเล็กคือสต็อกคลัง พื้นแดง = ด่วนทันที พื้นเหลือง = ด่วน ช่องว่าง (–) = ไม่เข้าเกณฑ์ นับเฉพาะตัวเลือกที่เคยขาย ถ้ามีชิ้นตัดรอเย็บอยู่แล้วไปดูที่หน้าโรงงาน BC
+          ตัวเลขในช่อง = ควรตัด (ยอดขายต่อเดือน − สต็อก ให้พอขายหนึ่งเดือน) ตัวเล็กคือสต็อก พื้นแดง = ด่วนทันที พื้นเหลือง = ด่วน ช่องว่าง (–) = ไม่เข้าเกณฑ์ นับเฉพาะตัวเลือกที่เคยขาย ถ้ามีชิ้นตัดรอเย็บอยู่แล้วไปดูที่หน้าโรงงาน BC
         </p>
       </PageContainer>
     </>

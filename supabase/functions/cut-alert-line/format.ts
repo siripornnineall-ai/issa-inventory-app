@@ -22,7 +22,7 @@ export function thaiDate(d: Date): string {
 
 function line(r: CutAlert): string {
   const d = Math.round(Number(r.demand));
-  return `• ${r.color} ${r.size}: คลัง ${r.stock} · ขาย ${d}/เดือน · ควรตัด ${r.suggest_cut}`;
+  return `• ${r.color} ${r.size}: สต็อก ${r.stock} · ขาย ${d}/เดือน · ควรตัด ${r.suggest_cut}`;
 }
 
 // ไม่มีรายการ = คืน null (ไม่ส่งข้อความ ประหยัดโควตาข้อความของ LINE)
@@ -46,8 +46,8 @@ export function buildMessage(rows: CutAlert[], date: Date, appUrl: string): stri
       blocks.push(line(r));
     }
   };
-  section("🔴 ด่วนทันที (คลังเหลือไม่เกิน 10)", now);
-  section("🟠 ด่วน (คลังเหลือไม่เกิน 20)", urgent);
+  section("🔴 ด่วนทันที (สต็อกเหลือไม่เกิน 10)", now);
+  section("🟠 ด่วน (สต็อกเหลือไม่เกิน 20)", urgent);
 
   let text = head;
   let shown = 0;
@@ -165,8 +165,8 @@ export function buildFlex(rows: CutAlert[], date: Date, appUrl: string): { altTe
         layout: "vertical",
         paddingAll: "8px",
         contents: [
-          { type: "text", text: "ตัวเลข = ควรตัด · พื้นแดง = ด่วนทันที (คลัง≤10) · พื้นเหลือง = ด่วน (≤20)", size: "xxs", color: GREY, wrap: true },
-          { type: "text", text: "ดูคลังและรายละเอียดในแอป", size: "xs", color: "#00695C", action: { type: "uri", label: "ดูทั้งหมด", uri: appUrl }, margin: "sm" },
+          { type: "text", text: "ตัวเลข = ควรตัด · พื้นแดง = ด่วนทันที (สต็อก≤10) · พื้นเหลือง = ด่วน (≤20)", size: "xxs", color: GREY, wrap: true },
+          { type: "text", text: "ดูรายละเอียดในแอป", size: "xs", color: "#00695C", action: { type: "uri", label: "ดูทั้งหมด", uri: appUrl }, margin: "sm" },
         ],
       },
     };

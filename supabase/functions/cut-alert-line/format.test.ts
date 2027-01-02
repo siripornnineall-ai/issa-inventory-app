@@ -11,8 +11,8 @@ describe("ข้อความแจ้งเตือนต้องตัด�
     const msg = buildMessage([row({}), row({ size: "L", stock: 15, level: "urgent", suggest_cut: 5 })], new Date("2026-12-30T01:00:00Z"), "https://app/cut-more")!;
     expect(msg).toContain("30 ธ.ค. 2026");
     expect(msg).toContain("ด่วนทันที 1 รายการ · ด่วน 1 รายการ");
-    expect(msg).toContain("• ดำ M: คลัง 3 · ขาย 20/เดือน · ควรตัด 17");
-    expect(msg).toContain("• ดำ L: คลัง 15");
+    expect(msg).toContain("• ดำ M: สต็อก 3 · ขาย 20/เดือน · ควรตัด 17");
+    expect(msg).toContain("• ดำ L: สต็อก 15");
     expect(msg.trim().endsWith("https://app/cut-more")).toBe(true);
   });
   it("รายการเยอะไม่เกินความยาวที่ LINE รับ และบอกจำนวนที่ตัดออก", () => {
